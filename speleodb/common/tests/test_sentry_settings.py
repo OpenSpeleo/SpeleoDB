@@ -55,6 +55,8 @@ def test_production_sentry_initializes_with_configured_collection(
         "DJANGO_READ_DOT_ENV_FILE": "false",
         "DJANGO_SECRET_KEY": "sentry-settings-tests-only",
         "DJANGO_ADMIN_URL": "admin/",
+        # Production settings require a cache URL; this probe does not use Redis.
+        "REDIS_URL": "redis://localhost:6379/0",
         "AWS_CLOUDFRONT_KEY_B64": "",
         "AWS_CLOUDFRONT_KEY_ID": "settings-test",
         "MAILERSEND_API_TOKEN": "settings-test",
