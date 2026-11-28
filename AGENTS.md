@@ -494,14 +494,11 @@ warning.
 
 ### Current Dependency Blockers
 
-- Can't update Django to 6.1.x until `django-celery-beat` supports Django 6.1;
-  version 2.9.0 requires Django `<6.1`.
-- Can't update orjson to 3.12.x until `compass-lib` relaxes its `orjson<3.12`
-  constraint and supported non-x86 architectures have a binary-wheel path;
-  version 0.0.7 requires `orjson>=3.11.8,<3.12`, while orjson 3.12 removes
-  ppc64le and s390x wheels and the standalone image is intentionally Rust-free.
-- Can't update pyproj to 3.8.x until `compass-lib` relaxes its `pyproj<3.8`
-  constraint; version 0.0.7 requires `pyproj>=3.7.2,<3.8`.
+- Can't remove the Django metadata overrides until published
+  `django-celery-beat` and `django-js-reverse` requirements accept the
+  application's Django pin. Their current published requirements still exclude
+  it. Recheck upstream metadata on every refresh and preserve scheduler, URL
+  configuration and API behavior when removing the overrides.
 
 ## Map Viewer Design Guardrails
 

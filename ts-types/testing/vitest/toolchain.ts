@@ -1,4 +1,4 @@
-import type ts from 'typescript';
+import type { CompilerOptions } from '@typescript/native/unstable/async';
 export interface DependencyGroups {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
@@ -28,5 +28,13 @@ export interface CompilerConfiguration {
     files: string[];
     include: string[];
     references: { path: string }[];
-    compilerOptions: ts.CompilerOptions & { types: string[]; lib: string[]; tsBuildInfoFile: string };
+    compilerOptions: Omit<CompilerOptions, 'module' | 'moduleResolution' | 'moduleDetection' | 'target'> & {
+        module?: string;
+        moduleResolution?: string;
+        moduleDetection?: string;
+        target?: string;
+        types: string[];
+        lib: string[];
+        tsBuildInfoFile: string;
+    };
 }

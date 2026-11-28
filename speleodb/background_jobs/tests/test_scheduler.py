@@ -34,6 +34,7 @@ from speleodb.background_jobs.lease import SchedulerLeaseLostError
 from speleodb.background_jobs.scheduler import ExponentialBackoffDatabaseScheduler
 from speleodb.testing.celery import isolated_test_broker_url
 from speleodb.testing.database import postgres_test_database_url
+from speleodb.testing.processes import process_descendants
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -476,7 +477,7 @@ def test_launcher_runs_in_one_process_and_one_thread(
         process_path = Path(f"/proc/{process.pid}")
         command = (process_path / "cmdline").read_bytes()
         assert b"-m\x00speleodb.background_jobs.beat" in command
-        assert not (process_path / f"task/{process.pid}/children").read_text().strip()
+        assert not process_descendants(process.pid)
         status = (process_path / "status").read_text()
         assert (
             next(

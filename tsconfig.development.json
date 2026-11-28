@@ -41,6 +41,7 @@
     "vitest.config.ts",
     "scripts/shared-map-packages.ts",
     "scripts/typecheck.ts",
+    "scripts/typescript-api.ts",
     "scripts/check-shared-package-pins.ts"
   ],
   "exclude": [

@@ -2,7 +2,8 @@ import type entries from './entries.json';
 import type { Rolldown } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import * as ast from '@typescript/native/unstable/ast';
+import { createSourceCompiler, SOURCE_CONFIG_FILE } from '../scripts/typescript-api.ts';
 
 import { build as viteBuild } from 'vite';
 
@@ -34,7 +35,7 @@ function authoredFiles(roots: string[], extensions: string[]) {
 }
 
 describe('first-party Vite graph', () => {
-    it('uses physical TypeScript extensions for first-party module specifiers', () => {
+    it('uses physical TypeScript extensions for first-party module specifiers', async () => {
         const files = [
             ...['frontend_common', 'frontend_private/static/private/ts', 'frontend_public/static/ts',
                 'frontend_errors/static/ts', 'ts-types', 'scripts', 'tests/browser', '.railway']
@@ -43,26 +44,36 @@ describe('first-party Vite graph', () => {
             ...['vite', 'vitest', 'eslint', 'playwright'].map(name => path.join(ROOT, `${name}.config.ts`)),
         ];
         const failures: string[] = [];
-        for (const file of files) {
-            const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-            const visit = (node: ts.Node): void => {
-                if (ts.isStringLiteralLike(node) && node.text.startsWith('.')) {
-                    const parent = node.parent;
-                    const isModule = (ts.isImportDeclaration(parent) && parent.moduleSpecifier === node)
-                        || (ts.isExportDeclaration(parent) && parent.moduleSpecifier === node)
-                        || (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent))
-                        || (ts.isCallExpression(parent) && parent.arguments[0] === node
-                            && /^(?:import|vi\.(?:mock|doMock|unmock|doUnmock|importActual|importMock))$/.test(parent.expression.getText(source)));
-                    if (isModule) {
-                        const target = path.resolve(path.dirname(file), node.text);
-                        if (!/\.(?:ts|json)$/.test(node.text) || !fs.existsSync(target)) {
-                            failures.push(`${relative(file)}: ${node.text}`);
+        const compiler = createSourceCompiler(files, undefined, true);
+        try {
+            const snapshot = await compiler.updateSnapshot({ openProjects: [SOURCE_CONFIG_FILE] });
+            const project = snapshot.getProjects()[0];
+            if (!project) throw new Error('Native compiler did not open the asset graph project.');
+            for (const file of files) {
+                const source = await project.program.getSourceFile(file);
+                if (!source) throw new Error(`Native compiler did not parse ${file}.`);
+                const visit = (node: ast.Node): void => {
+                    if ((ast.isStringLiteral(node) || ast.isNoSubstitutionTemplateLiteral(node)) && node.text.startsWith('.')) {
+                        const parent = node.parent;
+                        const isModule = (ast.isImportDeclaration(parent) && parent.moduleSpecifier === node)
+                            || (ast.isExportDeclaration(parent) && parent.moduleSpecifier === node)
+                            || (ast.isLiteralTypeNode(parent) && ast.isImportTypeNode(parent.parent))
+                            || (ast.isCallExpression(parent) && parent.arguments[0] === node
+                                && /^(?:import|vi\.(?:mock|doMock|unmock|doUnmock|importActual|importMock))$/.test(parent.expression.getText(source)));
+                        if (isModule) {
+                            const target = path.resolve(path.dirname(file), node.text);
+                            if (!/\.(?:ts|json)$/.test(node.text) || !fs.existsSync(target)) {
+                                failures.push(`${relative(file)}: ${node.text}`);
+                            }
                         }
                     }
-                }
-                ts.forEachChild(node, visit);
-            };
-            visit(source);
+                    node.forEachChild(visit);
+                };
+                visit(source);
+            }
+        } finally {
+            // Native shutdown awaits snapshot releases before ending compiler stdin.
+            await compiler.close();
         }
         expect(failures).toEqual([]);
     });

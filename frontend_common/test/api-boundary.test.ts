@@ -27,20 +27,20 @@ describe('first-party API boundary audit', () => {
         'const send = $.ajax; send({ url })',
         'const Request = XMLHttpRequest; new Request()',
         'import * as sdk from "@speleodb/api"; sdk.apiRequest(url)',
-    ])('rejects custom transport and aliases: %s', source => {
-        expect(audit(source).length).toBeGreaterThan(0);
+    ])('rejects custom transport and aliases: %s', async source => {
+        expect((await audit(source)).length).toBeGreaterThan(0);
     });
 
-    it('rejects handwritten routes even when passed through another helper', () => {
-        const findings = audit('call(Urls["api:v2:projects"]()); const endpoint = "/api/v2/projects/";');
+    it('rejects handwritten routes even when passed through another helper', async () => {
+        const findings = await audit('call(Urls["api:v2:projects"]()); const endpoint = "/api/v2/projects/";');
         expect(findings.filter(finding => finding.rule === 'handwritten-api-url')).toHaveLength(2);
     });
 
-    it('allows generated operations and generated download URL builders', () => {
-        expect(audit('import { v2ProjectsList, getV2GpsTrackExportGpxUrl } from "@speleodb/api"; v2ProjectsList(options); link.href = getV2GpsTrackExportGpxUrl(id);')).toEqual([]);
+    it('allows generated operations and generated download URL builders', async () => {
+        expect(await audit('import { v2ProjectsList, getV2GpsTrackExportGpxUrl } from "@speleodb/api"; v2ProjectsList(options); link.href = getV2GpsTrackExportGpxUrl(id);')).toEqual([]);
     });
 
-    it('does not treat comments or string contents as executable network calls', () => {
-        expect(audit('// fetch(url)\nconst message = "fetch(url) is not an operation";')).toEqual([]);
+    it('does not treat comments or string contents as executable network calls', async () => {
+        expect(await audit('// fetch(url)\nconst message = "fetch(url) is not an operation";')).toEqual([]);
     });
 });

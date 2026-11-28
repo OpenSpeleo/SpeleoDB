@@ -114,22 +114,22 @@ describe('executable template and generated HTML audit', () => {
         expect(findings[1]?.line).toBe(2);
     });
 
-    it('parses generated source literals and template substitutions without auditing comments', () => {
+    it('parses generated source literals and template substitutions without auditing comments', async () => {
         const source = [
             '// <div onclick="commentOnly()"></div>',
             'const html = `<button title="${name}" @click="${action}">Open</button>`;',
             'const fragment = "onclick=\\\"run()\\\"";',
         ].join('\n');
-        const findings = auditGeneratedHtml(source, 'controller.ts');
+        const findings = await auditGeneratedHtml(source, 'controller.ts');
         expect(findings).toHaveLength(2);
         expect(findings.map(finding => finding.line)).toEqual([2, 3]);
     });
 
-    it('does not interpret event names and CSS selectors as generated attributes', () => {
-        expect(auditGeneratedHtml(`const names = ['once', 'onchange', ':checked', ':not([hidden])'];`, 'controller.ts')).toEqual([]);
+    it('does not interpret event names and CSS selectors as generated attributes', async () => {
+        expect(await auditGeneratedHtml(`const names = ['once', 'onchange', ':checked', ':not([hidden])'];`, 'controller.ts')).toEqual([]);
     });
 
-    it('checks runtime/vendor ownership while excluding test fixture examples', () => {
+    it('checks runtime/vendor ownership while excluding test fixture examples', async () => {
         const root = fixture({
             'frontend_common/controllers/menu.ts': 'const html = `<div x-show="open"></div>`;',
             'frontend_common/controllers/menu.test.ts': 'const html = `<div onclick="test()"></div>`;',
@@ -137,7 +137,7 @@ describe('executable template and generated HTML audit', () => {
             'frontend_public/static/ts/vendors/application.ts': 'const html = `<div x-init="run()"></div>`;',
             'frontend_private/templates/page.html': '<button onclick="run()">Open</button>',
         });
-        expect(auditTemplates(root, workspaceFiles(root)).map(finding => finding.file)).toEqual([
+        expect((await auditTemplates(root, workspaceFiles(root))).map(finding => finding.file)).toEqual([
             'frontend_common/controllers/menu.ts',
             'frontend_private/templates/page.html',
             'frontend_public/static/ts/vendors/application.ts',

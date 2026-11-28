@@ -56,12 +56,36 @@ guards separately block direct source lookup during development.
 ## Checker and lint compatibility
 
 The authoritative checker is installed under `@typescript/native` through the
-package alias in `package.json`. Typed ESLint and source inspection consume the
-separate compiler API package installed as `typescript`. The manifest and lock
-own the exact package identities and versions. All checking scripts explicitly
-select the native checker so executable-bin collision order cannot select the
-compatibility implementation. Type-aware lint covers first-party TypeScript;
-vendor distributions remain outside authored-source compilation.
+package alias in `package.json`. The API-boundary and generated-template audits
+and test helpers also use that native package's AST and asynchronous compiler
+APIs. Only typed ESLint uses the separate compiler package installed as
+`typescript`. The manifest and lock own the exact package identities and
+versions. All checking scripts explicitly select the native checker so
+executable-bin collision order cannot select the compatibility implementation.
+Type-aware lint covers first-party TypeScript; vendor distributions remain
+outside authored-source compilation.
+
+`scripts/typescript-api.ts` supplies in-memory project configuration and
+optional source text to the native compiler. The API audit retains checker-based
+symbol and alias resolution. The template audit parses all runtime sources in
+one project, preserving literal decoding, comments, source lines and file order.
+Both audits await native compiler requests; the synchronous native transport
+requires Node pipe internals that Bun does not expose. Compiler instances belong
+to one audit invocation. The SDK's asynchronous close waits for snapshots before
+ending compiler input so the subprocess can exit. Audit functions and their
+callers are asynchronous, while HTML token inspection stays synchronous.
+
+Asset and URL-contract checks batch native AST reads. The test-only runtime
+graph walker uses the native checker to resolve imports with the application's
+source conditions and symlink behavior. Adjacent virtual import probes let the
+same resolver handle worker URL literals without a separate package resolver.
+The helper explicitly reports config changes and probe creation or edits so
+native project membership refreshes with the virtual file list. Its project
+forces module detection so empty source files also have module symbols. Compiler
+sessions retain snapshots through recursive traversal and close after the graph
+is complete. Emission coverage invokes the native CLI with `--noCheck` and
+preserved module syntax, so inspecting output does not depend on successful
+semantic checks of intentionally incomplete source inputs.
 
 Separate typed-lint canaries cover browser, worker and development environments.
 Each inherits its real compiler options and ESLint rules but limits source

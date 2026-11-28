@@ -189,9 +189,25 @@ SENTRY_DSN: str | None = env("SENTRY_DSN", None)
 
 if SENTRY_DSN is not None:
     SENTRY_LOG_LEVEL: int = env.int("DJANGO_SENTRY_LOG_LEVEL", logging.INFO)
+    SENTRY_SEND_DEFAULT_PII: bool = env.bool("SENTRY_SEND_DEFAULT_PII", default=True)
+    SENTRY_SENSITIVE_TERMS: list[str] = ["cookie", "phpsessid", "symfony"] + (
+        []
+        if SENTRY_SEND_DEFAULT_PII
+        else [
+            "forwarded",
+            "-ip",
+            "_ip",
+            "ip_address",
+            "remote-",
+            "remote_",
+            "via",
+            "-user",
+        ]
+    )
 
     sentry_logging = LoggingIntegration(
-        level=SENTRY_LOG_LEVEL,  # Capture info and above as breadcrumbs
+        breadcrumb_level=SENTRY_LOG_LEVEL,  # Capture info and above as breadcrumbs
+        level=logging.INFO,
         event_level=logging.ERROR,  # Send errors as events
     )
     integrations = [
@@ -205,11 +221,41 @@ if SENTRY_DSN is not None:
         dsn=SENTRY_DSN,
         integrations=integrations,
         environment=env("SENTRY_ENVIRONMENT", default="production"),
-        send_default_pii=env.bool("SENTRY_SEND_DEFAULT_PII", default=True),
+        data_collection={
+            "user_info": SENTRY_SEND_DEFAULT_PII,
+            "http_bodies": ["incoming_request", "outgoing_request", "outgoing_response"]
+            if SENTRY_SEND_DEFAULT_PII
+            else [],
+            "graphql": {
+                "document": SENTRY_SEND_DEFAULT_PII,
+                "variables": SENTRY_SEND_DEFAULT_PII,
+            },
+            "gen_ai": {
+                "inputs": SENTRY_SEND_DEFAULT_PII,
+                "outputs": SENTRY_SEND_DEFAULT_PII,
+            },
+            "mcp": {
+                "inputs": SENTRY_SEND_DEFAULT_PII,
+                "outputs": SENTRY_SEND_DEFAULT_PII,
+            },
+            "database_query_data": SENTRY_SEND_DEFAULT_PII,
+            "queues": SENTRY_SEND_DEFAULT_PII,
+            "stack_frame_variables": {
+                "mode": "denylist",
+                "terms": SENTRY_SENSITIVE_TERMS,
+            },
+            "http_headers": {
+                "request": {"mode": "denylist", "terms": SENTRY_SENSITIVE_TERMS}
+            },
+            "cookies": {"mode": "denylist", "terms": SENTRY_SENSITIVE_TERMS},
+            "url_query_params": {"mode": "denylist", "terms": SENTRY_SENSITIVE_TERMS},
+        },
+        attach_stacktrace=False,
         traces_sample_rate=env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.1),
-        profiles_sample_rate=env.float("SENTRY_PROFILES_SAMPLE_RATE", default=0.1),
+        profile_session_sample_rate=env.float(
+            "SENTRY_PROFILE_SESSION_SAMPLE_RATE", default=0.1
+        ),
         profile_lifecycle=env("SENTRY_PROFILE_LIFECYCLE", default="trace"),
-        enable_logs=True,
         enable_backpressure_handling=True,
     )
 

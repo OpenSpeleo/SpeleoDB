@@ -20,7 +20,9 @@ export default defineConfig({
                 // alternatives fail this suite and the safe candidates save
                 // less than 3%, so this recurring hint is not actionable.
                 environment: false,
-                isolate: false
+                // Deactivating Test Isolation breaks many of the tests
+                isolate: false,
+                import: false
             }
         },
         include: [

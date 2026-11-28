@@ -67,13 +67,13 @@ describe('read-only viewer lifecycle', () => {
         expect(element.style.height).toBe('850px');
     });
 
-    it('keeps private tools and action registration outside the entire public runtime graph', () => {
-        const closure = runtimeClosure('frontend_public/static/ts/gis_view_main.ts');
+    it('keeps private tools and action registration outside the entire public runtime graph', async () => {
+        const closure = await runtimeClosure('frontend_public/static/ts/gis_view_main.ts');
         const relative = [...closure].map(file => path.relative(process.cwd(), file).replaceAll(path.sep, '/'));
         expect(relative.some(file => file.endsWith('/viewer_lifecycle.ts'))).toBe(true);
         expect(relative.filter(file => /\/(?:stations|surface_stations|landmarks|exploration_leads)\//.test(file)
             || /\/(?:geometry_editor\/editor|measurement\/tool|action_dispatcher|components\/(?:context_menu|settings))\.ts$/.test(file))).toEqual([]);
-        const shared = runtimeClosure('frontend_private/static/private/ts/map_viewer/viewer_lifecycle.ts');
+        const shared = await runtimeClosure('frontend_private/static/private/ts/map_viewer/viewer_lifecycle.ts');
         const appRoot = path.resolve('frontend_private/static/private/ts/map_viewer') + path.sep;
         expect([...shared].filter(file => file.startsWith(appRoot)).map(file => path.basename(file)).sort())
             .toEqual(['defaults.ts', 'viewer_lifecycle.ts']);

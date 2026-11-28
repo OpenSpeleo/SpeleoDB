@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import * as ast from '@typescript/native/unstable/ast';
+import { createSourceCompiler, SOURCE_CONFIG_FILE } from './typescript-api.ts';
 import {
     auditOptions, invokedDirectly, reportAudit, VENDOR_FILES, workspaceFiles,
 } from './audit-javascript.ts';
@@ -51,12 +52,38 @@ export function auditHtml(source: string, file: string, baseLine = 1): AuditFind
 }
 
 /** Parse authored source so comments and escaped string delimiters are handled. */
-export function auditGeneratedHtml(source: string, file: string): AuditFinding[] {
-    const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+export async function auditGeneratedHtml(source: string, file: string): Promise<AuditFinding[]> {
+    return (await auditGeneratedSources(new Map([[file, source]]))).get(file) ?? [];
+}
+
+async function auditGeneratedSources(sources: ReadonlyMap<string, string>): Promise<Map<string, AuditFinding[]>> {
+    // Force TypeScript parsing even for authored JavaScript filenames, matching
+    // the source audit's existing treatment of assertions and typed literals.
+    const contents = new Map([...sources].map(([file, source]) => [path.resolve(`${file}.ts`), source]));
+    const compiler = createSourceCompiler([...contents.keys()], contents, true);
+    try {
+        const snapshot = await compiler.updateSnapshot({ openProjects: [SOURCE_CONFIG_FILE] });
+        const project = snapshot.getProjects()[0];
+        if (!project) throw new Error('Native compiler did not open the template audit project.');
+        const findings = new Map<string, AuditFinding[]>();
+        for (const file of sources.keys()) {
+            const parsed = await project.program.getSourceFile(path.resolve(`${file}.ts`));
+            if (!parsed) throw new Error(`Native compiler did not parse ${file}.`);
+            findings.set(file, inspectGeneratedHtml(parsed, file));
+        }
+        return findings;
+    } finally {
+        // The async SDK has no disposal protocol. Closing awaits its snapshots
+        // before ending compiler stdin, which allows the subprocess to exit.
+        await compiler.close();
+    }
+}
+
+function inspectGeneratedHtml(parsed: ast.SourceFile, file: string): AuditFinding[] {
     const findings: AuditFinding[] = [];
-    const inspect = (node: ts.Node): void => {
-        if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) {
-            const text = ts.isTemplateExpression(node)
+    const inspect = (node: ast.Node): void => {
+        if ((ast.isStringLiteral(node) || ast.isNoSubstitutionTemplateLiteral(node)) || ast.isTemplateExpression(node)) {
+            const text = ast.isTemplateExpression(node)
                 ? node.head.text + node.templateSpans.map(span => `__SPELEO_DYNAMIC__${span.literal.text}`).join('')
                 : node.text;
             const line = parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line + 1;
@@ -66,26 +93,33 @@ export function auditGeneratedHtml(source: string, file: string): AuditFinding[]
                 findings.push(...auditHtml(`<audit ${text}>`, file, line));
             }
         }
-        ts.forEachChild(node, inspect);
+        node.forEachChild(inspect);
     };
     inspect(parsed);
     return findings;
 }
 
-export function auditTemplates(root: string, files: readonly string[]): AuditFinding[] {
-    return files.flatMap(file => {
-        if (VENDOR_FILES.has(file)) return [];
+export async function auditTemplates(root: string, files: readonly string[]): Promise<AuditFinding[]> {
+    const findings = new Map<string, AuditFinding[]>();
+    const runtimeSources = new Map<string, string>();
+    for (const file of files) {
+        if (VENDOR_FILES.has(file)) continue;
         const template = file.includes('/templates/') && /\.(?:html|js)$/.test(file);
         const runtime = /^(?:frontend_common|frontend_private\/static\/private\/ts|frontend_public\/static\/ts|frontend_errors\/static\/ts)\//.test(file)
             && /\.(?:js|mjs|cjs|ts)$/.test(file)
             && !/(?:\.test\.[^.]+$|\/tests?\/|\.d\.ts$)/.test(file);
-        if (!template && !runtime) return [];
+        if (!template && !runtime) continue;
         const source = readFileSync(path.join(root, file), 'utf8');
-        return template ? auditHtml(source, file) : auditGeneratedHtml(source, file);
-    });
+        if (template) findings.set(file, auditHtml(source, file));
+        else runtimeSources.set(file, source);
+    }
+    if (runtimeSources.size) {
+        for (const [file, result] of await auditGeneratedSources(runtimeSources)) findings.set(file, result);
+    }
+    return files.flatMap(file => findings.get(file) ?? []);
 }
 
 if (invokedDirectly(import.meta.url)) {
     const options = auditOptions(process.argv.slice(2));
-    reportAudit(auditTemplates(options.root, workspaceFiles(options.root, options.tracked)), options.inventory);
+    reportAudit(await auditTemplates(options.root, workspaceFiles(options.root, options.tracked)), options.inventory);
 }

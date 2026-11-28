@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import pathlib
 import shutil
 import tempfile
@@ -619,7 +620,10 @@ class UploadErrorHandlingTests(SentryEventTestCase):
             dsn="",
             default_integrations=False,
             auto_enabling_integrations=False,
-            integrations=[LoggingIntegration(), DedupeIntegration()],
+            integrations=[
+                LoggingIntegration(event_level=logging.ERROR),
+                DedupeIntegration(),
+            ],
             before_send=self._record_sentry_event,
         )
         self.addCleanup(sentry_client.close)

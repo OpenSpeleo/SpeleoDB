@@ -11,7 +11,6 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -20,6 +19,9 @@ import pytest
 from speleodb.background_jobs import archive_sources
 from speleodb.background_jobs import git_supervisor
 from speleodb.background_jobs.git_supervisor import TIMEOUT_EXIT_CODE
+from speleodb.testing.processes import ProcessIdentity
+from speleodb.testing.processes import process_descendants
+from speleodb.testing.processes import process_identity
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -143,45 +145,8 @@ def test_export_bounds_reaping_of_a_real_stalled_supervisor(
             _cleanup(process, [])
 
 
-@dataclass(frozen=True)
-class ProcessIdentity:
-    pid: int
-    started: str
-    command: str
-    state: str
-
-
-def _identity(pid: int) -> ProcessIdentity | None:
-    try:
-        stat: str = Path(f"/proc/{pid}/stat").read_text()
-    except FileNotFoundError:
-        return None
-    prefix: str
-    suffix: str
-    prefix, suffix = stat.rsplit(")", 1)
-    fields: list[str] = suffix.split()
-    return ProcessIdentity(pid, fields[19], prefix.split("(", 1)[1], fields[0])
-
-
-def _descendants(parent_pid: int) -> list[ProcessIdentity]:
-    descendants: list[ProcessIdentity] = []
-    remaining: list[int] = [parent_pid]
-    while remaining:
-        pid: int = remaining.pop()
-        try:
-            children: str = Path(f"/proc/{pid}/task/{pid}/children").read_text()
-        except FileNotFoundError:
-            continue
-        for child in children.split():
-            identity: ProcessIdentity | None = _identity(int(child))
-            if identity is not None:
-                descendants.append(identity)
-                remaining.append(identity.pid)
-    return descendants
-
-
 def _running(identity: ProcessIdentity) -> bool:
-    current: ProcessIdentity | None = _identity(identity.pid)
+    current: ProcessIdentity | None = process_identity(identity.pid)
     # An orphan may await PID 1 reaping, but must no longer execute or own FDs.
     return (
         current is not None
@@ -259,7 +224,7 @@ def test_owner_death_stops_real_git_and_http_helpers(
             assert connected.wait(timeout=WAIT_SECONDS), (
                 "Git did not reach the endpoint."
             )
-            identities = _descendants(owner.pid)
+            identities = process_descendants(owner.pid)
             assert len(identities) >= MIN_GIT_PROCESSES
             assert any("remote-http" in identity.command for identity in identities)
             os.kill(owner.pid, owner_signal)
@@ -308,7 +273,7 @@ def test_supervisor_deadline_stops_real_git_and_http_helpers(
             assert connected.wait(timeout=WAIT_SECONDS), (
                 "Git did not reach the endpoint."
             )
-            identities = _descendants(supervisor.pid)
+            identities = process_descendants(supervisor.pid)
             assert any("remote-http" in identity.command for identity in identities)
             assert supervisor.wait(timeout=WAIT_SECONDS) == TIMEOUT_EXIT_CODE
             _assert_stopped(identities)
@@ -356,7 +321,9 @@ def test_exited_leader_cannot_leave_a_helper_that_ignores_term(tmp_path: Path) -
             while not helper_pid.exists() or not helper_pid.read_text():
                 assert time.monotonic() < deadline, "The helper did not start."
                 time.sleep(0.01)
-            identity: ProcessIdentity | None = _identity(int(helper_pid.read_text()))
+            identity: ProcessIdentity | None = process_identity(
+                int(helper_pid.read_text())
+            )
             assert identity is not None
             identities.append(identity)
             assert _running(identity)

@@ -4,18 +4,31 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import ts from 'typescript';
+import * as ast from '@typescript/native/unstable/ast';
+import { createSourceCompiler, SOURCE_CONFIG_FILE } from '../../scripts/typescript-api.ts';
 import { workspaceFiles, VENDOR_FILES } from '../../scripts/audit-javascript.ts';
 
 const ROOT = process.cwd();
 const URL_DECLARATION = join(ROOT, 'ts-types/browser/urls.d.ts');
-const declaration = ts.createSourceFile(URL_DECLARATION, readFileSync(URL_DECLARATION, 'utf8'), ts.ScriptTarget.Latest, true);
-const contract = declaration.statements.find((statement): statement is ts.InterfaceDeclaration =>
-    ts.isInterfaceDeclaration(statement) && statement.name.text === 'ApplicationUrls')!;
-const routes = new Map(contract.members.map(member => {
-    if (!ts.isMethodSignature(member) || !ts.isStringLiteral(member.name)) throw new Error('URL contracts must use finite named functions');
-    return [member.name.text, member.parameters.filter(parameter => parameter.name.getText(declaration) !== 'this').length];
-}));
+const routes = new Map<string, number>();
+beforeAll(async () => {
+    const compiler = createSourceCompiler([URL_DECLARATION], undefined, true);
+    try {
+        const snapshot = await compiler.updateSnapshot({ openProjects: [SOURCE_CONFIG_FILE] });
+        const declaration = await snapshot.getProjects()[0]?.program.getSourceFile(URL_DECLARATION);
+        if (!declaration) throw new Error('Native compiler did not parse URL declarations.');
+        const contract = declaration.statements.find((statement): statement is ast.InterfaceDeclaration =>
+            ast.isInterfaceDeclaration(statement) && statement.name.text === 'ApplicationUrls');
+        if (!contract) throw new Error('ApplicationUrls declaration is missing.');
+        for (const member of contract.members) {
+            if (!ast.isMethodSignatureDeclaration(member) || !ast.isStringLiteral(member.name)) throw new Error('URL contracts must use finite named functions');
+            routes.set(member.name.text, member.parameters.filter(parameter => parameter.name?.getText(declaration) !== 'this').length);
+        }
+    } finally {
+        // Native shutdown awaits snapshot releases before ending compiler stdin.
+        await compiler.close();
+    }
+});
 
 it('matches every declared URL name and argument count to the backend route inventory', () => {
     const backend = JSON.parse(readFileSync(join(ROOT, 'speleodb/common/tests/url_config.json'), 'utf8')) as Array<{ name: string; url: string }>;
@@ -27,20 +40,30 @@ it('matches every declared URL name and argument count to the backend route inve
     }
 });
 
-it('covers literal URL lookups in every application module without parsing comments as calls', () => {
+it('covers literal URL lookups in every application module without parsing comments as calls', async () => {
     const names = new Set<string>();
-    for (const file of workspaceFiles(ROOT)) {
-        if (!/^frontend_(?:common|public|private|errors)\//.test(file)
-            || !/\.(?:js|ts)$/.test(file) || /\.test\./.test(file)
-            || file.includes('/test/') || file.includes('/tests/') || VENDOR_FILES.has(file)) continue;
-        const source = ts.createSourceFile(file, readFileSync(join(ROOT, file), 'utf8'), ts.ScriptTarget.Latest, true);
-        const visit = (node: ts.Node): void => {
-            if (ts.isElementAccessExpression(node)
-                && /^(?:window\.)?Urls$/.test(node.expression.getText(source))
-                && ts.isStringLiteral(node.argumentExpression)) names.add(node.argumentExpression.text);
-            ts.forEachChild(node, visit);
-        };
-        visit(source);
+    const files = workspaceFiles(ROOT).filter(file => /^frontend_(?:common|public|private|errors)\//.test(file)
+        && /\.(?:js|ts)$/.test(file) && !/\.test\./.test(file)
+        && !file.includes('/test/') && !file.includes('/tests/') && !VENDOR_FILES.has(file));
+    const compiler = createSourceCompiler(files.map(file => join(ROOT, file)), undefined, true);
+    try {
+        const snapshot = await compiler.updateSnapshot({ openProjects: [SOURCE_CONFIG_FILE] });
+        const project = snapshot.getProjects()[0];
+        if (!project) throw new Error('Native compiler did not open the URL lookup project.');
+        for (const file of files) {
+            const source = await project.program.getSourceFile(join(ROOT, file));
+            if (!source) throw new Error(`Native compiler did not parse ${file}.`);
+            const visit = (node: ast.Node): void => {
+                if (ast.isElementAccessExpression(node)
+                    && /^(?:window\.)?Urls$/.test(node.expression.getText(source))
+                    && ast.isStringLiteral(node.argumentExpression)) names.add(node.argumentExpression.text);
+                node.forEachChild(visit);
+            };
+            visit(source);
+        }
+    } finally {
+        // Native shutdown awaits snapshot releases before ending compiler stdin.
+        await compiler.close();
     }
     expect([...names].sort()).toEqual(['private:landmark_collection_new', 'private:project_details', 'private:project_revision_explorer']);
     expect([...names].some(name => name.startsWith('api:'))).toBe(false);

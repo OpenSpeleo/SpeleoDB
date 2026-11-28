@@ -362,6 +362,15 @@ propagation, and finalizer safety. Worker tests cover its profile, failed
 preflight, explicit native-thread overrides, and actual prefork
 timeouts/recovery.
 
+Linux subprocess tests discover ancestry from parent IDs in `/proc/<pid>/stat`
+through `speleodb.testing.processes`. Identity includes the process start time
+so shutdown checks distinguish a surviving child from a reused PID. This does
+not require the kernel's optional task `children` entry. Processes that
+disappear during collection are omitted; other inspection failures remain
+visible. The scheduler still requires no child processes and one thread, and Git
+containment checks still require the real Git/HTTP helper tree before checking
+shutdown.
+
 Run the complete focused checks inside the already-running application
 container, with the configured dedicated test broker available:
 

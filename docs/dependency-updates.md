@@ -82,10 +82,13 @@ Resolve the Bun lockfile independently of `node_modules`. Copy the combined
 operating-system temporary directory outside every checkout. Use that directory
 as the actual working directory and the Bun release selected by `.bun-version`;
 run `bun update --latest '*' --lockfile-only --ignore-scripts` once to refresh
-the combined graph. Quote the pattern so the shell cannot expand it. Validate
-the resulting manifest and lockfile before copying both back. Copying resolver
-output back is an intentional dependency update and requires review of both
-files.
+the combined graph. Quote the pattern so the shell cannot expand it. If Bun
+rejects an npm alias during the wildcard update, enumerate the ordinary registry
+dependency names and retain each intentional alias target. Check the aliased
+packages against their own registry metadata separately; do not replace the
+compiler aliases with ordinary package names. Validate the resulting manifest
+and lockfile before copying both back. Copying resolver output back is an
+intentional dependency update and requires review of both files.
 
 The generated text lockfile must meet all of these conditions:
 
@@ -124,14 +127,42 @@ that make the combined graph unsatisfiable are reverted to the newest compatible
 release and recorded as blockers; unrelated constraints are not weakened merely
 to make a candidate version resolve.
 
-The release-specific DeepDiff metadata override in `pyproject.toml` replaces
-only its cachebox requirement with a validated cache implementation that
-provides wheels for the integration Python runtime. It preserves DeepDiff's
-other dependencies and leaves later DeepDiff releases subject to their own
-metadata. Keep the minimum uv requirement aligned with metadata override
-support. Review this override when updating DeepDiff, and verify unordered
-comparisons through the URL configuration and API subset regression tests after
-changing either dependency.
+DeepDiff resolves with its upstream metadata. Verify unordered comparisons
+through the URL configuration and API subset regression tests after changing it
+or its cache dependency. The existing Django metadata overrides are separate
+compatibility exceptions and require scheduler and URL configuration coverage.
+
+### Production Sentry configuration
+
+Production Sentry initialization uses `data_collection` instead of the removed
+PII option. `SENTRY_SEND_DEFAULT_PII` still controls identity and payload
+collection; disabling it also filters identifying request metadata. Stack-frame
+variables always use the SDK's sensitive-name denylist, extended with the
+previous cookie identifiers and underscore-form PII keys. Message stack traces
+remain disabled to retain the application's previous capture behavior.
+
+The logging integration explicitly records breadcrumbs at
+`DJANGO_SENTRY_LOG_LEVEL`, sends logs at INFO and above, and creates events at
+ERROR and above. Continuous profiling uses `SENTRY_PROFILE_SESSION_SAMPLE_RATE`
+and `SENTRY_PROFILE_LIFECYCLE`; replace the former transaction-profiling
+environment setting when configuring session sampling. Tracing retains
+`SENTRY_TRACES_SAMPLE_RATE`. The SDK's removed Django extra is unnecessary
+because the application already installs Django.
+
+The production initialization regression in
+`speleodb/common/tests/test_sentry_settings.py` runs the real SDK in isolated
+subprocesses with PII collection enabled and disabled. Upload error-reporting
+coverage exercises the SDK's capture path. See the upstream
+[Sentry migration guide](https://docs.sentry.io/platforms/python/migration/2.x-to-3.x/)
+for the collection and profiling changes.
+
+### Current upgrade blockers
+
+Can't remove the Django metadata overrides until the published requirements of
+`django-celery-beat` and `django-js-reverse` accept the application's Django
+pin. Both published packages still exclude it. Retain these explicit exceptions
+until upstream support makes them unnecessary; then remove them from both
+standalone and integration manifests and regenerate both locks.
 
 ## Compatibility and performance
 
