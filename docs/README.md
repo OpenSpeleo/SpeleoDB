@@ -100,6 +100,7 @@ See also the top-level [Railway guide](../RAILWAY.md) and
 - [Local debugging](local-debugging.md)
 - [Monorepo native dependencies](monorepo-native-dependencies.md)
 - [Dependency updates](dependency-updates.md)
+- [FFmpeg in CI](ci-ffmpeg.md)
 - [Real GitLab integration tests](ci-gitlab-testing.md)
 - [Git retry testing](git-retry-testing.md)
 - [Pytest collection](pytest-collection.md)

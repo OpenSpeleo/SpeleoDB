@@ -1,0 +1,19 @@
+---
+name: Set up FFmpeg
+description: Install FFmpeg from Ubuntu's authenticated package repositories.
+outputs:
+  ffmpeg-version:
+    description: Version reported by the installed FFmpeg binary.
+    value: ${{ steps.install.outputs.ffmpeg-version }}
+  ffmpeg-path:
+    description: Directory containing ffmpeg and ffprobe.
+    value: ${{ steps.install.outputs.ffmpeg-path }}
+runs:
+  using: composite
+  steps:
+    - name: Install and verify FFmpeg executables
+      id: install
+      shell: bash
+      env:
+        ACTION_DIRECTORY: ${{ github.action_path }}
+      run: bash "$ACTION_DIRECTORY/setup.sh"
