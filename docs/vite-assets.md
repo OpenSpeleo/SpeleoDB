@@ -151,6 +151,13 @@ imports. It then runs Django and `bun run dev` together. Source edits rebuild
 automatically; refresh the browser after the successful build message in the
 webserver logs.
 
+Python dependencies come from the image's locked environment. After changing the
+web server dependency, rebuild and reopen the devcontainer through its normal
+Compose workflow. Check that `http://localhost:8000/api/health/details/` returns
+200 and that a page loads its stylesheet from `/static/`. Granian's development
+worker uses Django's staticfiles finders, including for admin and Debug Toolbar
+assets. Local exceptions use Django's technical error pages.
+
 The launcher owns both process groups, including the Bun script children and
 Django reloader. Stopping it terminates both groups; if either process exits,
 the launcher stops its sibling and exits with the completed process status. This
@@ -177,8 +184,8 @@ registry or Vite configuration; registry changes also require the Django process
 restart described above. Stop the local webserver before running production
 builds, pre-commit checks, or final browser verification: its watcher shares the
 output directory. For manual inspection of a finite build, launch
-`python manage.py runserver_plus 0000:8000` from `/app` after the build; this
-standalone command does not start a watcher.
+`bash compose/start-web` from `/app` after the build. This starts Granian with
+Python and template reload while the Vite watcher stays stopped.
 
 For a clean finite production build, run:
 

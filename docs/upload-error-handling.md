@@ -169,9 +169,9 @@ an extra `transaction.atomic()` — that is redundant. A raw
 
 ## Git retry strategy for `commit_and_push_project`
 
-When multiple gunicorn workers process overlapping requests for the same
-project, `index.add()` or `index.commit()` can fail with `GitCommandError` due
-to `index.lock` contention.
+When multiple web workers process overlapping requests for the same project,
+`index.add()` or `index.commit()` can fail with `GitCommandError` due to
+`index.lock` contention.
 
 All three operations (`index.add`, `index.commit`, `git push`) use
 `retry_with_backoff()` from `speleodb/utils/helpers.py` with exponential backoff

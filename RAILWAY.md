@@ -108,7 +108,7 @@ Verify
 
   Deploy
   ──────────
-    $ python manage.py migrate && gunicorn backend.wsgi:application
+    $ sh bin/start-web
 ```
 
 Mise discovers Bun from `.bun-version` for each invocation. The manifest's

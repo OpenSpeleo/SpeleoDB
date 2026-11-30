@@ -22,21 +22,29 @@ function setupSteps(value: unknown): SetupBunStep[] {
     return [...current, ...Object.values(value).flatMap(setupSteps)];
 }
 
-function installedPackages(modulesDirectory: string): PackageManifest[] {
+function installedPackages(modulesDirectory: string, visited = new Set<string>()): PackageManifest[] {
     if (!fs.existsSync(modulesDirectory)) {
         return [];
     }
 
     return fs.readdirSync(modulesDirectory, { withFileTypes: true })
-        .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
+        .filter(entry => !entry.name.startsWith('.') && !/\.before-workspace-\d+$/.test(entry.name))
         .flatMap(entry => {
             const packageDirectory = path.join(modulesDirectory, entry.name);
+            if (!entry.isDirectory() && !(entry.isSymbolicLink() && fs.statSync(packageDirectory).isDirectory())) {
+                return [];
+            }
+            // The devcontainer publishes package symlinks. Audit each physical
+            // package once even if several links or a nested dependency lead to it.
+            const source = fs.realpathSync(packageDirectory);
+            if (visited.has(source)) return [];
+            visited.add(source);
             if (entry.name.startsWith('@')) {
-                return installedPackages(packageDirectory);
+                return installedPackages(source, visited);
             }
 
-            const manifest = JSON.parse(fs.readFileSync(path.join(packageDirectory, 'package.json'), 'utf8')) as PackageManifest;
-            return [manifest, ...installedPackages(path.join(packageDirectory, 'node_modules'))];
+            const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8')) as PackageManifest;
+            return [manifest, ...installedPackages(path.join(source, 'node_modules'), visited)];
         });
 }
 
@@ -48,14 +56,16 @@ describe('Bun package manager contract', () => {
             const trace = path.join(directory, 'commands');
             fs.mkdirSync(bin);
             fs.writeFileSync(path.join(directory, 'bun.lock'), '{}\n');
-            for (const command of ['bun', 'python']) {
+            fs.mkdirSync(path.join(directory, 'compose'));
+            fs.symlinkSync(path.join(ROOT, 'compose/start-web'), path.join(directory, 'compose/start-web'));
+            for (const command of ['bun', 'python', 'granian']) {
                 // The process boundary must not install dependencies or launch a
                 // second application server. Keep both supervised children alive
                 // briefly so startup ordering does not depend on OS scheduling.
                 fs.writeFileSync(path.join(bin, command), `#!/bin/sh
 printf '${command} %s\\n' "$*" >> "$SPELEO_TEST_TRACE"
-case "$*" in
-  'run dev'|'manage.py runserver_plus 0000:8000') sleep 0.1 ;;
+case '${command}'" $*" in
+  'bun run dev'|granian*) sleep 0.1 ;;
 esac
 `, { mode: 0o755 });
             }
@@ -76,7 +86,7 @@ esac
             ]);
             expect(commands.slice(-2).sort()).toEqual([
                 'bun run dev',
-                'python manage.py runserver_plus 0000:8000',
+                expect.stringMatching(/^granian .*config\.wsgi:application$/),
             ]);
         } finally {
             fs.rmSync(directory, { recursive: true, force: true });
@@ -260,6 +270,10 @@ exit 0
         }
 
         const installed = installedPackages(path.join(ROOT, 'node_modules'));
+        const installedNames = new Set(installed.map(manifest => manifest.name));
+        for (const name of Object.keys(packageJson.dependencies ?? {})) {
+            expect(installedNames.has(name), `Missing installed dependency ${name}`).toBe(true);
+        }
         for (const manifest of installed) {
             if (INSTALL_SCRIPT_NAMES.some(script => manifest.scripts?.[script])) {
                 expect(trusted, `Unreviewed installation script in ${manifest.name}`).toContain(manifest.name);

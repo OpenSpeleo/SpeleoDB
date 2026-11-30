@@ -50,6 +50,44 @@ settings unless intentionally changing deployment behavior. See
 [background jobs](background-jobs-operations.md#railway-deployment) and
 [Git backup and Gogs](git-backup-operations.md) for application operations.
 
+## Django web server
+
+The Railpack image and the `SpeleoDB-Prod` service both start
+`sh bin/start-web`. It runs Granian against `config.wsgi:application` on all
+interfaces, using Railway's `PORT` or the domain's target port of 8080.
+Production sets `GRANIAN_WORKERS=1` and `GRANIAN_BLOCKING_THREADS=4`. The image
+and devcontainer launchers also default to one worker and four request threads,
+so up to four concurrent WSGI requests share one copy of Django. Granian keeps
+one request thread ready and creates up to three more on demand. Each extra
+thread exits after 30 consecutive seconds idle, the default for
+`GRANIAN_BLOCKING_THREADS_IDLE_TIMEOUT`. The worker keeps Django loaded when the
+pool shrinks. Granian replaces a crashed worker. There is no request-count
+recycling.
+
+The WSGI entrypoint removes inherited process settings from the request metadata
+before Django handles it. Database and broker URLs stay out of the request
+metadata section of Django's error reports.
+
+Django handles synchronous HTTP requests. For a background operation, the
+request publishes a task and Celery executes it in a separate process. For
+example, the admin receipt's **Refresh status** action reads the recorded result
+over HTTP. An ASGI migration would make sense for a feature that holds many
+connections open, such as streaming live progress updates. Changing the HTTP
+interface alone would leave the current interaction and task latency unchanged.
+See
+[Django's async guidance](https://docs.djangoproject.com/en/6.1/topics/async/)
+and
+[Granian's worker configuration](https://github.com/emmett-framework/granian#workers-and-threads).
+
+When changing the web executable, coordinate the service configuration apply
+with a fresh build of the matching standalone web revision. A previous image can
+lack the new launcher, and an old start override can name a binary removed from
+the new image. Review the production plan before the cutover. Verify the
+deployed revision and start command, one web worker in the startup logs, and a
+200 from `https://www.speleodb.org/api/health/details/`. Finish with a
+production plan that reports no effective changes. For a rollback, restore the
+previous image and its matching service settings together.
+
 ## Variables and platform defaults
 
 The file owns each managed service's full variable map. Non-secret settings and

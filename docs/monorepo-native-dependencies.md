@@ -98,9 +98,12 @@ another scan.
 
 The launcher runs the monorepo installer selected by
 `SPELEODB_PACKAGE_INSTALLER` when `SPELEODB_LOCAL_PACKAGES=1`. It consumes the
-root integration lock in an isolated Linux workspace and exposes the local
-packages through the dependency volume. Standalone mode instead uses
-`test -s bun.lock && bun install --frozen-lockfile` from `/app`. Do not run a
-native workspace install against `/workspace` bind mounts in the container.
-Reserve `/workspace/apps/web` for hooks that launch already-installed web tools;
-run web checks from `/app`.
+web application’s `package.json`, `bunfig.toml`, and frozen `bun.lock`. The
+devcontainer exposes the local API and map package sources through the web
+dependency volume. Compose sets `NODE_OPTIONS=--preserve-symlinks` so direct Bun
+imports from those sources resolve dependencies in the same Linux tree. Changes
+to the mobile manifest or the root lock do not affect this install. Standalone
+mode runs `test -s bun.lock && bun install --frozen-lockfile` from `/app`. Do
+not run a native workspace install against `/workspace` bind mounts in the
+container. Reserve `/workspace/apps/web` for hooks that launch already-installed
+web tools; run web checks from `/app`.

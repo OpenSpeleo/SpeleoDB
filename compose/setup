@@ -17,8 +17,8 @@ bash /app/compose/prepare_node_modules
     python -m compose.setup_local_oidc /app/.env
 )
 if [[ "$(id -u)" == "0" ]]; then
-    chown --reference=/app /app/.env
-    chown --reference=/app /app/.envs/test.env
+    # The bind mount can appear root-owned even when Django runs as dev-user.
+    chown dev-user:dev-user /app/.env /app/.envs/test.env
 fi
 python manage.py create_s3_local_buckets
 python manage.py migrate

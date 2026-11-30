@@ -22,7 +22,7 @@ fi
 bun run build:assets --emptyOutDir=false
 
 # Give the watcher and Django their own process groups: Bun's script children
-# and Django's reloader must stop with their owning local server.
+# and Granian's reloader must stop with their owning local server.
 set -m
 asset_pid=""
 django_pid=""
@@ -46,7 +46,7 @@ trap 'exit 143' TERM
 # templates with a dead watcher and stale frontend code.
 bun run dev &
 asset_pid=$!
-python manage.py runserver_plus 0000:8000 &
+./compose/start-web &
 django_pid=$!
 
 exit_status=0

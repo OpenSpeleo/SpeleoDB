@@ -120,8 +120,9 @@ missing, expired, or invalid. Group IDs are discovered independently and never
 assumed. The local GitLab bootstrap disables access-token expiration enforcement
 and rotates any older expiring token. Normal Django settings load the
 development resources from `.env`, while `config.settings.test` loads only the
-test resources from `.envs/test.env`. Both generated private files retain mode
-`0600`, and updates preserve unrelated developer-owned settings.
+test resources from `.envs/test.env`. The root setup job assigns both files to
+`dev-user` so Django and pytest can read them with mode `0600`. Updates preserve
+unrelated developer-owned settings.
 
 The test environment also supplies `GIT_CONFIG_COUNT=1`,
 `GIT_CONFIG_KEY_0=safe.directory`, and `GIT_CONFIG_VALUE_0=*`. Generated test

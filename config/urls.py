@@ -42,7 +42,7 @@ if "hijack" in settings.INSTALLED_APPS and settings.HIJACK_URL:
     ]
 
 if settings.DEBUG:
-    # Static file serving when using Gunicorn + Uvicorn for local web socket development
+    # Serve uncollected files through Django's staticfiles finders during development.
     urlpatterns += staticfiles_urlpatterns()
 
     if "debug_toolbar" in settings.INSTALLED_APPS:

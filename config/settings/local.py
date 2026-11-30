@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+from contextlib import suppress
 
 from debug_toolbar.settings import PANELS_DEFAULTS
 
@@ -22,11 +23,6 @@ DEBUG = True
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 # https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts
 ALLOWED_HOSTS = ["*"]
-
-# Git/test scratch files are data, not application code. Docker bind mounts also
-# expose watchdog/inotify races when those directories are removed during tests.
-RUNSERVERPLUS_POLLER_RELOADER_TYPE: str = "stat"
-RUNSERVER_PLUS_EXCLUDE_PATTERNS: list[str] = ["*/.workdir/*"]
 
 # GITLAB
 # ------------------------------------------------------------------------------
@@ -62,11 +58,6 @@ LOGGING["loggers"] = {
     "django": {
         "handlers": ["console"],
         "level": "INFO",
-        "propagate": False,
-    },
-    "werkzeug": {
-        "handlers": ["console"],
-        "level": "DEBUG",
         "propagate": False,
     },
     # You can also add specific loggers for your apps here
@@ -128,8 +119,10 @@ DEBUG_TOOLBAR_CONFIG = {
 # https://django-debug-toolbar.readthedocs.io/en/latest/installation.html#internal-ips
 INTERNAL_IPS = ["127.0.0.1", "10.0.2.2"]
 if not SPELEODB_CELERY_WORKER_RUNTIME and env.bool("USE_DOCKER", default=False):
-    hostname, _, ips = socket.gethostbyname_ex(socket.gethostname())
-    INTERNAL_IPS += [".".join([*ip.split(".")[:-1], "1"]) for ip in ips]
+    # Containers sharing a network namespace may have an unresolvable hostname.
+    with suppress(socket.gaierror, socket.herror):
+        ips = socket.gethostbyname_ex(socket.gethostname())[2]
+        INTERNAL_IPS.extend(f"{ip.rsplit('.', 1)[0]}.1" for ip in ips)
 
 
 # django-silk

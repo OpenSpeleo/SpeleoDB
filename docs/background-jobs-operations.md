@@ -398,12 +398,9 @@ targeting the same disposable PostgreSQL service. Service-container environment
 variables are not inherited by runner processes. Keep explicit connection
 settings for real entrypoint and isolated-worker tests.
 
-The reloader subprocess loads `config.settings.local`, which requires an
-explicit `DJANGO_SECRET_KEY`; the default in test settings is not an environment
-variable. Its test supplies a dummy key and disables private dotenv loading.
-Live Beat publication probes likewise pass the parent test settings' resolved
-secret explicitly and disable private dotenv loading. Child failures include
-their captured stderr so a missing setting is visible in CI.
+Live Beat publication probes pass the parent test settings' resolved secret
+explicitly and disable private dotenv loading. Child failures include their
+captured stderr so a missing setting is visible in CI.
 
 Subprocess probes that change into a temporary directory must also provide the
 checkout root in their child `PYTHONPATH`. The devcontainer includes `/app`
@@ -430,15 +427,14 @@ test setup only and add no application runtime work.
 
 ## Local development reloads
 
-For local development, generated repositories and scratch files under `.workdir`
-must not restart Django while exports or tests run. The local settings select
-Werkzeug's stat reloader and exclude `.workdir` paths; normal application code
-changes still reload. This also avoids watchdog/inotify directory-removal races
-on Docker bind mounts.
+The local web launcher runs Granian in WSGI mode on port 8000. Changes to
+application Python code, Django templates, or Python source overlays reload the
+web worker. Exports, test scratch files under `.workdir`, and Vite builds can
+run without restarting Django.
 
 Both local Celery services use `python -m compose.celery.autoreload`, with
 `worker` or `beat` as the final argument. The shared development launcher uses
-the already-declared `watchfiles` dependency and starts the corresponding
+the local `watchfiles` dependency and starts the corresponding
 `compose/celery/<service>/start` directly from the mounted checkout. It watches
 application Python packages and source packages exposed by `PYTHONPATH`, which
 includes the monorepo's shared survey-library overlays. Tests, `.workdir`,

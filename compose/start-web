@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+
+# Watch Python packages in the app and the devcontainer's source overlays.
+# Limiting the roots keeps generated Git repositories and node_modules out of
+# the filesystem watcher altogether.
+shopt -s nullglob
+packages=(./*/__init__.py)
+IFS=: read -ra overlay_roots <<< "${PYTHONPATH:-}"
+for root in "${overlay_roots[@]}"; do
+    if [[ -d "$root" && ! "$root" -ef . ]]; then
+        packages+=("$root"/*/__init__.py)
+    fi
+done
+
+reload_paths=()
+for init in "${packages[@]}"; do
+    case "$init" in
+        */tests/__init__.py|*/test/__init__.py) continue ;;
+    esac
+    reload_paths+=(--reload-paths "${init%/*}")
+done
+
+export DJANGO_SETTINGS_MODULE="${DJANGO_SETTINGS_MODULE:-config.settings.local}"
+exec granian --interface wsgi --host 0.0.0.0 --access-log \
+    --blocking-threads "${GRANIAN_BLOCKING_THREADS:-4}" \
+    --reload --reload-ignore-worker-failure "${reload_paths[@]}" \
+    --reload-ignore-dirs .workdir --reload-ignore-dirs static \
+    --reload-ignore-dirs tests --reload-ignore-dirs test \
+    --reload-ignore-patterns '^(?!.*\.(py|html|txt)$)' \
+    config.wsgi:application

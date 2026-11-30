@@ -77,18 +77,19 @@ dependencies = [
 
     # Django
     # ------------------------------------------------------------------------------
-    "django==6.1.3",                      # https://www.djangoproject.com/
-    "django-allauth[idp-oidc]==65.23.0",  # https://github.com/pennersr/django-allauth
-    "django-countries==9.1.0",            # https://github.com/SmileyChris/django-countries/
-    "django-dynamic-raw-id==4.4",         # https://github.com/lincolnloop/django-dynamic-raw-id
-    "django-environ==0.14.0",             # https://github.com/joke2k/django-environ
-    "django-hijack==3.8.1",               # https://github.com/django-hijack/django-hijack/
-    "django-import-export==4.4.6",        # https://github.com/django-import-export/django-import-export
-    "django-js-reverse==1.0.0",           # https://github.com/vintasoftware/django-js-reverse
-    "django-model-utils==5.0.0",          # https://github.com/jazzband/django-model-utils
-    "django-polymorphic==4.11.7",         # https://github.com/jazzband/django-polymorphic
-    "django-rest-polymorphic==0.1.10",    # https://github.com/denisorehovsky/django-rest-polymorphic
-    "django-storages[s3]==1.14.6",        # https://github.com/jschneier/django-storages
+    "granian==2.8.9",                    # https://github.com/emmett-framework/granian
+    "django==6.1.3",                     # https://www.djangoproject.com/
+    "django-allauth[idp-oidc]==65.23.0", # https://github.com/pennersr/django-allauth
+    "django-countries==9.1.0",           # https://github.com/SmileyChris/django-countries/
+    "django-dynamic-raw-id==4.4",        # https://github.com/lincolnloop/django-dynamic-raw-id
+    "django-environ==0.14.0",            # https://github.com/joke2k/django-environ
+    "django-hijack==3.8.1",              # https://github.com/django-hijack/django-hijack/
+    "django-import-export==4.4.6",       # https://github.com/django-import-export/django-import-export
+    "django-js-reverse==1.0.0",          # https://github.com/vintasoftware/django-js-reverse
+    "django-model-utils==5.0.0",         # https://github.com/jazzband/django-model-utils
+    "django-polymorphic==4.11.7",        # https://github.com/jazzband/django-polymorphic
+    "django-rest-polymorphic==0.1.10",   # https://github.com/denisorehovsky/django-rest-polymorphic
+    "django-storages[s3]==1.14.6",       # https://github.com/jschneier/django-storages
 
     # Django REST Framework
     # ------------------------------------------------------------------------------
@@ -106,7 +107,6 @@ dependencies = [
     "celery==5.7.0",                # https://github.com/celery/celery
     "django-celery-beat==2.9.0",    # https://github.com/celery/django-celery-beat
     "django-celery-results==2.6.0", # https://github.com/celery/django-celery-results
-    "watchfiles==1.3.0",            # https://github.com/samuelcolvin/watchfiles
 
     # Sentry-SDK
     # ------------------------------------------------------------------------------
@@ -115,13 +115,14 @@ dependencies = [
 
 [project.optional-dependencies]
 local = [
-    "werkzeug[watchdog]==3.1.9", # https://github.com/pallets/werkzeug
-    "ipdb==0.13.13",             # https://github.com/gotcha/ipdb
-    "psycopg[binary]==3.3.9",    # https://github.com/psycopg/psycopg
+    "granian[reload]",        # Version pinned in the shared dependencies.
+    "watchfiles==1.3.0",      # https://github.com/samuelcolvin/watchfiles
+    "ipdb==0.13.13",          # https://github.com/gotcha/ipdb
+    "psycopg[binary]==3.3.9", # https://github.com/psycopg/psycopg
 
     # Testing
     # ------------------------------------------------------------------------------
-    "deepdiff>=9.1.0,<10.0", # https://github.com/seperman/deepdiff
+    "deepdiff>=9.2.1,<10.0", # https://github.com/seperman/deepdiff
     "factory-boy==3.3.3",    # https://github.com/FactoryBoy/factory_boy
     "mypy==2.4.1",           # https://github.com/python/mypy
     "parameterized==0.9.0",  # https://github.com/wolever/parameterized
@@ -146,7 +147,7 @@ local = [
     "ruff==0.17.6",     # https://github.com/astral-sh/ruff
     "coverage==7.17.5", # https://github.com/nedbat/coveragepy
     "djlint==1.54.2",   # https://github.com/Riverside-Healthcare/djLint
-    "prek==0.5.12",      # https://github.com/j178/prek
+    "prek==0.5.12",     # https://github.com/j178/prek
 
     # Django
     # ------------------------------------------------------------------------------
@@ -157,8 +158,6 @@ local = [
 ]
 
 production = [
-    "gunicorn==27.0.1", # https://github.com/benoitc/gunicorn
-    # "granian==2.5.2",  # https://github.com/emmett-framework/granian
     "psycopg[c]==3.3.9", # https://github.com/psycopg/psycopg
 
     # Django

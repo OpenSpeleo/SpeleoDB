@@ -135,7 +135,7 @@ rather than duplicated in Railpack's package map. The runtime retains generated
 assets and manifest but not `node_modules`. Railway pre-deploy runs migrations,
 `install_background_schedules`, and `collectstatic`. Asset compilation belongs
 to the image build because pre-deploy filesystem changes are not persisted. SPA
-serving is disabled and Gunicorn/Django remains the start command.
+serving is disabled and Granian serves the Django WSGI application.
 
 The alternative `bin/post_compile` entrypoint also propagates installation and
 asset-build failures before static collection or compression. Its subprocess
@@ -167,15 +167,15 @@ gates described in [Dependency Updates](dependency-updates.md).
 
 Here, root JavaScript commands mean the web application's `apps/web` root. Run
 web checks in the already-running application container at `/app`. The local
-launcher selects the monorepo installer when `SPELEODB_LOCAL_PACKAGES=1`; that
-installer consumes the root integration lock in an isolated Linux workspace.
-Standalone mode uses the guarded frozen web lock install. The `/app` mount
-prevents accidental ancestor-workspace discovery; changing directories to
-`apps/web` on the host alone does not establish this isolation. The named
-`/app/node_modules` volume also keeps Linux native packages separate from the
-host's architecture. For a web-scoped change, run the web commands and prek
-hooks; enclosing aggregate commands can enter unrelated applications. Do not
-start a new stack for verification.
+launcher installs the frozen web lock in both modes. With
+`SPELEODB_LOCAL_PACKAGES=1`, the monorepo installer also exposes the local
+TypeScript API and map sources to the web application. The `/app` mount prevents
+accidental ancestor-workspace discovery; changing directories to `apps/web` on
+the host alone does not establish this isolation. The named `/app/node_modules`
+volume also keeps Linux native packages separate from the host's architecture.
+For a web-scoped change, run the web commands and prek hooks; enclosing
+aggregate commands can enter unrelated applications. Do not start a new stack
+for verification.
 
 The native TypeScript checker checks the full source graph with
 `allowJs: false`. A separate compiler API package supports typed ESLint;

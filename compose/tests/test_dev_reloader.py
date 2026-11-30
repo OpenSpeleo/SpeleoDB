@@ -1,74 +1,90 @@
-"""Development code reloads must ignore generated Git and test data."""
+"""Development web workers reload source and templates while ignoring scratch data."""
 
 from __future__ import annotations
 
 import os
 import subprocess
-import sys
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-RELOADER_PROBE: str = """
-import json
-import os
-import sys
+import time
 from pathlib import Path
 
-import django
-django.setup()
+WEB_LAUNCHER = Path(__file__).resolve().parents[1] / "start-web"
+WSGI_PROBE = """
+import os
+from pathlib import Path
 
-from django.conf import settings
-from django_extensions.management.commands.runserver_plus import Command
-from werkzeug._reloader import StatReloaderLoop
+from survey_lib import VALUE
 
-options = Command().create_parser('manage.py', 'runserver_plus').parse_args([])
-assert options.reloader_type == 'stat'
-root = Path(sys.argv[1])
-source = root / 'application.py'
-scratch = root / '.workdir/git_projects/project/generated.py'
-scratch.parent.mkdir(parents=True)
-source.write_text('SOURCE = 1\\n')
-scratch.write_text('GENERATED = 1\\n')
-with StatReloaderLoop(
-    extra_files=[str(source), str(scratch)],
-    exclude_patterns=settings.RUNSERVER_PLUS_EXCLUDE_PATTERNS,
-) as reloader:
-    assert str(source) in reloader.mtimes
-    assert str(scratch) not in reloader.mtimes
-    changed_at = source.stat().st_mtime + 10
-    os.utime(scratch, (changed_at, changed_at))
-    reloader.run_step()
-    scratch.unlink()
-    reloader.run_step()
-    os.utime(source, (changed_at, changed_at))
-    try:
-        reloader.run_step()
-    except SystemExit as changed:
-        assert changed.code == 3
-    else:
-        raise AssertionError('Application code changes must still reload.')
-print(json.dumps({'scratch_ignored': True, 'source_reload_preserved': True}))
+with Path('starts').open('a') as stream:
+    print(os.environ['DJANGO_SETTINGS_MODULE'], VALUE, file=stream)
+
+def application(environ, start_response):
+    start_response('200 OK', [])
+    return [b'ok']
 """
 
 
-def test_local_reloader_ignores_scratch_changes_but_reloads_code(
+def test_local_reloader_watches_application_overlay_and_template_changes(
     tmp_path: Path,
 ) -> None:
+    config: Path = tmp_path / "config"
+    config.mkdir()
+    (config / "__init__.py").touch()
+    source: Path = config / "wsgi.py"
+    source.write_text(WSGI_PROBE)
+    library: Path = tmp_path / "overlay" / "survey_lib"
+    library.mkdir(parents=True)
+    overlay: Path = library / "__init__.py"
+    overlay.write_text("VALUE = 'initial'\n")
+    template: Path = config / "templates" / "page.html"
+    template.parent.mkdir()
+    template.touch()
+
+    starts: Path = tmp_path / "starts"
+    log: Path = tmp_path / "granian.log"
     environment: dict[str, str] = os.environ | {
-        "DJANGO_SETTINGS_MODULE": "config.settings.local",
-        "DJANGO_READ_DOT_ENV_FILE": "False",
-        "DJANGO_SECRET_KEY": "reloader-test-only-secret",
+        "GRANIAN_PORT": "0",
+        "PYTHONPATH": str(library.parent),
     }
-    result: subprocess.CompletedProcess[str] = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", RELOADER_PROBE, str(tmp_path)],
-        env=environment,
-        text=True,
-        capture_output=True,
-        check=False,
-        timeout=30,
-    )
-    assert result.returncode == 0, result.stderr
-    assert '"scratch_ignored": true' in result.stdout
-    assert '"source_reload_preserved": true' in result.stdout
+    environment.pop("DJANGO_SETTINGS_MODULE", None)
+
+    with (
+        log.open("w") as output,
+        subprocess.Popen(  # noqa: S603
+            [str(WEB_LAUNCHER)],
+            cwd=tmp_path,
+            env=environment,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        ) as process,
+    ):
+
+        def wait_for_start(count: int) -> list[str]:
+            deadline: float = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                assert process.poll() is None, log.read_text()
+                records: list[str] = (
+                    starts.read_text().splitlines() if starts.exists() else []
+                )
+                if len(records) >= count:
+                    return records
+                time.sleep(0.05)
+            raise AssertionError(log.read_text())
+
+        try:
+            assert wait_for_start(1) == ["config.settings.local initial"]
+            for ignored in (".workdir/git/generated.py", "config/static/asset.js"):
+                path: Path = tmp_path / ignored
+                path.parent.mkdir(parents=True)
+                path.write_text("generated")
+            time.sleep(1)
+            assert len(starts.read_text().splitlines()) == 1
+
+            source.write_text(WSGI_PROBE + "\n")
+            wait_for_start(2)
+            overlay.write_text("VALUE = 'updated overlay'\n")
+            assert wait_for_start(3)[-1] == "config.settings.local updated overlay"
+            template.write_text("Updated")
+            wait_for_start(4)
+        finally:
+            process.terminate()
+            process.wait(timeout=10)

@@ -46,6 +46,7 @@
     }
   },
   "deploy": {
+    "startCommand": "sh bin/start-web",
     "aptPackages": [
       "ffmpeg",
       "git",
