@@ -20,6 +20,7 @@
 {% endblock extra_css %}
 {% block content %}
   <div id="map-viewer-shell" class="map-viewer-shell">
+    {% csrf_token %}
     <main class="grow">
       <div class="map-viewer-content px-4 sm:px-6 lg:px-8 py-8 w-full max-w-9xl center-x">
         <!-- Page header -->

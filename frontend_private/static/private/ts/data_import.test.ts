@@ -7,6 +7,7 @@ import * as importModel from './import_model.ts';
 import * as importPresentation from './import_presentation.ts';
 
 const template = readFileSync('frontend_private/templates/snippets/modal_data_import.html', 'utf8');
+const mapCsrfToken = 'aB39'.repeat(16);
 const report: ImportReview = {
     source_placemarks: 4,
     places: { eligible_placemarks: 2, point_count: 3, unique_coordinate_count: 2, duplicate_coordinate_count: 1, skipped_placemarks: 2 },
@@ -18,7 +19,9 @@ const report: ImportReview = {
 };
 
 beforeEach(() => {
-    document.body.innerHTML = `<div id="map-viewer-shell"><button id="import-data-button">Import</button>${template}</div>`;
+    document.body.innerHTML = `<div id="map-viewer-shell">
+        <input type="hidden" name="csrfmiddlewaretoken" value="${mapCsrfToken}">
+        <button id="import-data-button">Import</button>${template}</div>`;
 });
 afterEach(() => {
     DataImport.destroy();
@@ -274,7 +277,9 @@ describe('DataImport HTTP and session contracts', () => {
         fileChange('gpx-file-input', 'route.gpx');
         const pending = DataImport.uploadGPX();
         await vi.waitFor(() => { expect(server.requests).toHaveLength(2); });
-        expect(server.requests[1]).toMatchObject({ method: 'PUT', path: '/api/v2/import/gpx/' });
+        expect(server.requests[1]).toMatchObject({
+            method: 'PUT', path: '/api/v2/import/gpx/', headers: { 'x-csrftoken': mapCsrfToken },
+        });
         expect(server.requests[1]!.body).toContain('filename="route.gpx"');
         expect(server.requests[1]!.body).toContain('name="collection"');
         DataImport.hideModal();
@@ -283,6 +288,18 @@ describe('DataImport HTTP and session contracts', () => {
         release?.();
         await pending;
         expect(document.getElementById('import-result-title')!.textContent).toBe('Nothing new to import');
+    });
+    it('sends the page CSRF token for both inspection and placemark import', async () => {
+        await open('places');
+        fileChange('kml-file-input', 'places.kmz');
+        await vi.waitFor(() => { expect(document.querySelector<HTMLButtonElement>('#import-submit-button')!.disabled).toBe(false); });
+        server.reply({ json: { landmarks_created: 0, landmarks_skipped: 2, collection_id: 'c1' } });
+        await DataImport.uploadKML();
+
+        expect(server.requests.filter(request => request.method !== 'GET')).toMatchObject([
+            { method: 'POST', path: '/api/v2/import/kml_kmz/inspect/', headers: { 'x-csrftoken': mapCsrfToken } },
+            { method: 'PUT', path: '/api/v2/import/kml_kmz/', headers: { 'x-csrftoken': mapCsrfToken } },
+        ]);
     });
     it('separates successful overlay publication from a subsequent map refresh failure', async () => {
         await open('overlay');
@@ -294,6 +311,7 @@ describe('DataImport HTTP and session contracts', () => {
             : { status: 503, json: { error: 'Unavailable' } });
         await DataImport.uploadKML();
         const request = server.requests.find(item => item.method === 'POST' && item.path === '/api/v2/gis-layers/');
+        expect(request?.headers['x-csrftoken']).toBe(mapCsrfToken);
         expect(request!.body).toContain('filename="areas.kml"');
         expect(request!.body).toContain('Custom');
         expect(request!.body).not.toContain('name="collection"');

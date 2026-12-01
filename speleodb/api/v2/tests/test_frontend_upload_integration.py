@@ -20,6 +20,36 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.django_db
+def test_private_map_can_inspect_kml_with_session_csrf() -> None:
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(VerifiedUserFactory.create())
+    page = client.get(reverse("private:map_viewer"))
+    assert page.status_code == status.HTTP_200_OK
+
+    # The browser adapter reads the rendered input. The CSRF cookie is HttpOnly.
+    token = re.search(rb'name="csrfmiddlewaretoken" value="([^"]+)"', page.content)
+    assert token is not None
+    endpoint = reverse("api:v2:kml-kmz-inspect")
+    with transaction.atomic():
+        rejected = client.post(endpoint)
+    assert rejected.status_code == status.HTTP_403_FORBIDDEN
+    assert "CSRF token missing" in rejected.json()["detail"]
+
+    source = SimpleUploadedFile(
+        "cave.kml",
+        b'<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><name>Cave</name>'
+        b"<Point><coordinates>-87,20</coordinates></Point></Placemark></kml>",
+    )
+    report = client.post(
+        endpoint,
+        {"file": source},
+        headers={"X-CSRFToken": token.group(1).decode()},
+    )
+    assert report.status_code == status.HTTP_200_OK, report.content
+    assert report.json()["places"]["eligible_placemarks"] == 1
+
+
+@pytest.mark.django_db
 def test_session_upload_requires_rendered_csrf_token() -> None:
     user: User = VerifiedUserFactory.create()
     client: Client = Client(enforce_csrf_checks=True)

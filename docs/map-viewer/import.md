@@ -47,6 +47,10 @@ results persist until explicit dismissal.
 
 ## Ownership and interfaces
 
+The private map renders Django's masked CSRF token in a hidden input. The web
+API client reads it for the `X-CSRFToken` header on KML/KMZ inspection,
+placemark and overlay imports, and GPX uploads. The CSRF cookie is HttpOnly.
+
 The shared KML/KMZ compiler owns parsing, normalized geometry, landmark
 eligibility, diagnostics, and resource limits. The existing GIS compiler remains
 an adapter to the same interpretation; there is no browser KML parser or second
