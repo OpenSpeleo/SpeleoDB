@@ -112,6 +112,27 @@ donation goal, then resolves into the expedition photograph and shared
 signature. A centered donation action follows the paragraph about maintaining
 SpeleoDB and keeping survey work under its owners' control.
 
+Three additional follow-up designs explain how community donations cover
+hosting, survey storage, and backups while SpeleoDB stays free to use. **What
+keeps SpeleoDB running?** gives each expense its own row. **Dear fellow
+explorers** makes the request in a letter from the team. **Between trips**
+follows a survey from a day in the cave to a teammate reopening the map. All
+three use the configured campaign goal and donation URL.
+
+Three illustrated and photographic options use the same operating-cost
+breakdown. **Bring the map home** sets its headline against the floor of the
+photographed cave. **Someone mapped every bend** uses an illustrative passage
+plan with survey stations. **For the next dive** pairs a two-color halftone of
+the diver with a stacked headline. The cost labels, donation action, and
+fundraising goal remain readable when a mail client blocks images.
+
+**Running SpeleoDB costs money** pairs the illustrated map header with the
+expedition poster’s dark background and amber type. It opens with the bills
+community donations help pay, shows the goal and donation button, and closes
+with a survey team using last season’s map to plan its return. Its itemized
+variant explains hosting, storage, and backups in three rows beneath the first
+donation button and repeats the invitation after the team’s thank-you.
+
 Each template identifies its direction in an opening HTML comment. Select its
 UUID filename in **Reminder email template**, then use **Save & send preview**
 to preview the selected design. Adding a file does not switch the saved
@@ -119,11 +140,12 @@ selection or modify the main design. Main and reminder subjects are separately
 editable. The selected subject appears in the email's HTML title and inbox
 header; headings and opening phrases belong to the HTML templates.
 
-Reminder copy describes the campaign as coming to a close and highlights U.S.
-tax-deductible giving near the donation action, qualified by the existing "to
-the extent permitted by U.S. law" wording. It does not invent an expiry date,
-countdown, amount raised, or matching offer. Send it when the campaign is
-nearing its actual close; sending remains an explicit administrator action.
+**The next discovery starts with you** describes the campaign as coming to a
+close and highlights U.S. tax-deductible giving near the donation action,
+qualified by the existing "to the extent permitted by U.S. law" wording. It does
+not invent an expiry date, countdown, amount raised, or matching offer. Send it
+when the campaign is nearing its actual close; sending remains an explicit
+administrator action.
 
 Text alignment is inherited from the main presentation table. Spacing between
 text blocks uses table-cell padding instead of paragraph margins for more
