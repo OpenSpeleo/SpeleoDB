@@ -124,21 +124,6 @@ services:
     container_name: "${COMPOSE_INSTANCE_PREFIX:-speleodb}_local_celery_beat"
     command: [python, -m, compose.celery.autoreload, beat]
 
-  # A different Redis process isolates Pub/Sub events and remote-control
-  # traffic, which Redis logical database numbers alone do not isolate.
-  celery-test-redis:
-    image: redis:8-alpine
-    container_name: "${COMPOSE_INSTANCE_PREFIX:-speleodb}_test_celery_redis"
-    restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
-    ports:
-      - "127.0.0.1:6381:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
   gitlab:
     image: gitlab/gitlab-ce:latest
     container_name: "${COMPOSE_INSTANCE_PREFIX:-speleodb}_gitlab_lab"
@@ -207,8 +192,6 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      celery-test-redis:
         condition: service_healthy
       rustfs:
         condition: service_healthy

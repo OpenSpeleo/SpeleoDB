@@ -8,17 +8,20 @@ execution. Vite compiles Tailwind, route CSS, application ES modules, and shared
 chunks; Django remains the only HTML and static-file server. The repository does
 not run Vite's development server, proxy, HMR client, or HTML transformer.
 
-The exact Bun version is declared once in `.bun-version` and mirrored by
-`package.json`'s `packageManager` as `bun@<version>` and `engines.bun` as the
-exact version. Containers, GitHub Actions, and Railpack read that file. Pinning
-the runtime and package manager keeps lockfile parsing, resolution, lifecycle
-policy, and frozen installs consistent across environments.
+`.bun-version` selects the Bun release series for GitHub Actions and Railpack.
+The local container copies `bun` and `bunx` from the matching minor-series slim
+image declared in `compose/Dockerfile`, keeping the existing glibc-based Python
+image. The image tag selects the available patch release without requiring a
+patch number in repository configuration. The build runs both binaries to verify
+they work on the target architecture. Rebuild with fresh image metadata to pick
+up a newer patch; dependency resolution remains controlled by the lock.
 
 `bunfig.toml` sets `[run] bun = true` so package executables and their children
-use Bun. Direct tool subprocesses also launch through the Bun executable.
-Containers, GitHub Actions, and Railpack provision that same runtime from the
-version file. Runtime contract tests assert the actual process runtime rather
-than accepting a package-manager command as proof of execution ownership.
+use Bun. Direct tool subprocesses also launch through the Bun executable. GitHub
+Actions and Railpack provision Bun from the version file; local containers use
+the matching image series. Runtime contract tests assert the actual process
+runtime rather than accepting a package-manager command as proof of execution
+ownership.
 
 Direct dependency specifications live in `package.json`; exact resolutions live
 in `bun.lock`. The text lockfile uses JSONC, including trailing commas, so

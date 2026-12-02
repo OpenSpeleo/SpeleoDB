@@ -33,6 +33,9 @@ from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 from django_celery_results.models import TaskResult
+from kombu import Exchange
+from kombu import Queue
+from redis import Redis
 from rest_framework.test import APIClient
 
 from speleodb.background_jobs.models import BackgroundJob
@@ -65,7 +68,7 @@ CLEANUP_TASK: str = "speleodb.background_jobs.tasks.delete_expired_artifacts"
 
 
 @contextmanager
-def _publisher(broker_url: str) -> Iterator[Celery]:
+def _publisher(broker_url: str, key_prefix: str) -> Iterator[Celery]:
     """Use a fresh real connection pool when switching between live/dead brokers."""
     previous: Celery = get_current_app()
     with Celery(f"exports-test-{uuid.uuid4()}") as application:
@@ -79,6 +82,7 @@ def _publisher(broker_url: str) -> Iterator[Celery]:
                 "socket_connect_timeout": 1,
                 "socket_timeout": 2,
                 "visibility_timeout": 3600,
+                "global_keyprefix": key_prefix,
             },
             task_always_eager=False,
         )
@@ -166,7 +170,7 @@ class LiveWorker:
 def live_worker(
     tmp_path: Path, transactional_db: None, request: pytest.FixtureRequest
 ) -> Iterator[LiveWorker]:
-    broker_url: str = isolated_test_broker_url()
+    broker_url: str = isolated_test_broker_url(settings.TEST_CELERY_BROKER_URL)
     assert settings.AWS_STORAGE_BUCKET_NAME == TEST_BUCKET
     assert urlsplit(settings.AWS_S3_ENDPOINT_URL).hostname in {
         "localhost",
@@ -175,6 +179,7 @@ def live_worker(
     }, "Use the local RustFS test bucket."
     database_url: str = postgres_test_database_url()
     ExportStorage().connection.meta.client.head_bucket(Bucket=TEST_BUCKET)
+    key_prefix: str = f"speleodb-test:{uuid.uuid4()}:"
     hostname: str = f"exports-integration-{uuid.uuid4()}@localhost"
     environment: dict[str, str] = os.environ.copy()
     environment.update(
@@ -182,6 +187,7 @@ def live_worker(
             "DJANGO_SETTINGS_MODULE": "config.settings.test_celery",
             "TEST_DATABASE_URL": database_url,
             "TEST_CELERY_BROKER_URL": broker_url,
+            "SPELEODB_TEST_BROKER_PREFIX": key_prefix,
             "CELERY_BROKER_URL": broker_url,
             "EXPORTS_SCRATCH_DIR": str(tmp_path / "scratch"),
             "PYTHONUNBUFFERED": "1",
@@ -221,7 +227,7 @@ def live_worker(
         "--without-mingle",
     ]
     log_path: Path = tmp_path / "celery-worker.log"
-    with _publisher(broker_url) as application, log_path.open("wb") as log:
+    with _publisher(broker_url, key_prefix) as application, log_path.open("wb") as log:
         with application.connection_for_write() as broker_connection:
             broker_connection.ensure_connection(max_retries=0)
         process: subprocess.Popen[bytes] = subprocess.Popen(  # noqa: S603
@@ -251,6 +257,10 @@ def live_worker(
             except subprocess.TimeoutExpired:
                 os.killpg(worker.process.pid, signal.SIGKILL)
                 worker.process.wait(timeout=5)
+            # Delete only this worker's keys; never flush the shared Redis.
+            with Redis.from_url(broker_url) as broker:
+                for key in broker.scan_iter(match=f"{key_prefix}*"):
+                    broker.delete(key)
             # Only delete object keys created in this transaction-isolated test DB.
             for attempt in JobAttempt.objects.exclude(object_key="").iterator():
                 delete_archive(key=attempt.object_key)
@@ -271,6 +281,7 @@ def _publish_scheduled_task(
     )
     script: str = dedent(
         """
+        import os
         import sys
         from importlib import import_module
 
@@ -278,6 +289,10 @@ def _publish_scheduled_task(
         from config.celery_app import app
         from speleodb.background_jobs.lease import SchedulerLease
 
+        app.conf.broker_transport_options = {
+            **app.conf.broker_transport_options,
+            "global_keyprefix": os.environ["SPELEODB_TEST_BROKER_PREFIX"],
+        }
         app.loader.init_worker()
         models = import_module("django_celery_beat.models")
         schedules = import_module("django_celery_beat.schedulers")
@@ -606,7 +621,10 @@ def test_live_broker_failure_keeps_request_for_maintenance(
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unavailable:
         unavailable.bind(("127.0.0.1", 0))
         address: tuple[str, int] = unavailable.getsockname()
-        with _publisher(f"redis://127.0.0.1:{address[1]}/0") as application:
+        with _publisher(
+            f"redis://127.0.0.1:{address[1]}/0",
+            live_worker.environment["SPELEODB_TEST_BROKER_PREFIX"],
+        ) as application:
             # One real refusal exercises durable recovery. Kombu's initial
             # connection retries are unrelated to the application's retry state.
             application.conf.CELERY_BROKER_TRANSPORT_OPTIONS = {
@@ -674,3 +692,71 @@ def test_live_worker_death_recovers_with_a_new_attempt(live_worker: LiveWorker) 
             Bucket=TEST_BUCKET, Key=abandoned.object_key
         )
     assert missing.value.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound"}
+
+
+@pytest.mark.live_services
+def test_shared_redis_isolates_task_queues_and_pubsub() -> None:
+    broker_url: str = isolated_test_broker_url(settings.TEST_CELERY_BROKER_URL)
+    first_prefix: str = f"speleodb-test:{uuid.uuid4()}:"
+    second_prefix: str = f"speleodb-test:{uuid.uuid4()}:"
+    exchange: Exchange = Exchange("namespace-broadcast", type="fanout")
+    with (
+        _publisher(broker_url, first_prefix) as first,
+        _publisher(broker_url, second_prefix) as second,
+        Redis.from_url(broker_url) as redis,
+    ):
+        try:
+            with (
+                first.connection_for_write() as first_connection,
+                second.connection_for_write() as second_connection,
+            ):
+                first_queue = Queue("namespace-task")(first_connection.default_channel)
+                second_queue = Queue("namespace-task")(
+                    second_connection.default_channel
+                )
+                first_queue.declare()
+                second_queue.declare()
+                with first_connection.Producer() as producer:
+                    producer.publish({"owner": "first"}, routing_key="namespace-task")
+                assert second_queue.get() is None
+                message = first_queue.get()
+                assert message is not None
+                assert message.payload == {"owner": "first"}
+                message.ack()
+
+                first_broadcast = Queue("namespace-events", exchange=exchange)(
+                    first_connection.default_channel
+                )
+                second_broadcast = Queue("namespace-events", exchange=exchange)(
+                    second_connection.default_channel
+                )
+                messages: list[Any] = []
+                with (
+                    first_connection.Consumer(
+                        [first_broadcast],
+                        accept=["json"],
+                        on_message=messages.append,
+                    ),
+                    second_connection.Consumer([second_broadcast], accept=["json"]),
+                ):
+                    # Install the real Pub/Sub subscriptions before publishing.
+                    for connection in (first_connection, second_connection):
+                        try:
+                            while True:
+                                connection.drain_events(timeout=0.2)
+                        except TimeoutError:
+                            pass
+                    with first_connection.Producer() as producer:
+                        producer.publish({"owner": "first"}, exchange=exchange)
+                    deadline: float = time.monotonic() + 2
+                    while not messages and time.monotonic() < deadline:
+                        first_connection.drain_events(timeout=2)
+                    assert len(messages) == 1
+                    assert messages[0].payload == {"owner": "first"}
+                    messages[0].ack()
+                    with pytest.raises(socket.timeout):
+                        second_connection.drain_events(timeout=0.2)
+        finally:
+            for prefix in (first_prefix, second_prefix):
+                for key in redis.scan_iter(match=f"{prefix}*"):
+                    redis.delete(key)

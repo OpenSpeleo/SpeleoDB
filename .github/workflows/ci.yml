@@ -158,10 +158,10 @@ jobs:
       cancel-in-progress: false
 
     services:
-      celery-test-redis:
+      redis:
         image: redis:8-alpine
         ports:
-          - 6381:6379
+          - 6379:6379
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 20
@@ -186,7 +186,7 @@ jobs:
 
     env:
       CELERY_BROKER_URL: "memory://"
-      TEST_CELERY_BROKER_URL: "redis://localhost:6381/0"
+      TEST_CELERY_BROKER_URL: "redis://localhost:6379/2"
       # postgres://user:password@host:port/database
       DATABASE_URL: "postgres://postgres:postgres@localhost:5432/postgres"
       # Provisioning tests connect directly; service env is not inherited here.

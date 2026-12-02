@@ -121,7 +121,7 @@ def runtime(lease: SchedulerLease) -> Iterator[SchedulerRuntime]:
 
 @pytest.fixture
 def isolated_redis() -> Iterator[tuple[str, Redis]]:
-    broker_url = isolated_test_broker_url()
+    broker_url = isolated_test_broker_url(settings.TEST_CELERY_BROKER_URL)
     with Redis.from_url(
         broker_url, socket_timeout=2, socket_connect_timeout=1
     ) as client:

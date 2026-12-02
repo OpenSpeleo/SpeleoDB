@@ -17,6 +17,7 @@ import pytest
 import yaml
 from celery import Celery
 from celery._state import get_current_app
+from django.conf import settings
 from django.db import connection
 from redis import Redis
 
@@ -139,7 +140,6 @@ def test_task_history_uses_existing_application_infrastructure(
         "redis",
         "celery-worker",
         "celery-beat",
-        "celery-test-redis",
         "gitlab",
         "mailpit",
         "rustfs",
@@ -151,16 +151,12 @@ def test_task_history_uses_existing_application_infrastructure(
     ]
 
 
-def test_live_tests_have_separate_pubsub_broker(
+def test_live_tests_share_the_existing_redis_service(
     compose_config: dict[str, Any],
 ) -> None:
-    broker: dict[str, Any] = compose_config["services"]["celery-test-redis"]
-    assert "profiles" not in broker
-    assert compose_config["services"]["setup"]["depends_on"]["celery-test-redis"] == {
-        "condition": "service_healthy"
-    }
-    assert broker["ports"] == ["127.0.0.1:6381:6379"]
-    assert "volumes" not in broker
+    services: dict[str, Any] = compose_config["services"]
+    assert "celery-test-redis" not in services
+    assert services["setup"]["depends_on"]["redis"] == {"condition": "service_healthy"}
 
 
 @pytest.fixture
@@ -171,14 +167,14 @@ def worker_script_environment(transactional_db: None) -> dict[str, str]:
     environment: dict[str, str] = os.environ.copy()
     for name in NATIVE_THREAD_VARIABLES:
         environment.pop(name, None)
-    broker_url: str = isolated_test_broker_url()
+    broker_url: str = isolated_test_broker_url(settings.TEST_CELERY_BROKER_URL)
     environment.update(
         {
             "DJANGO_SETTINGS_MODULE": "compose.tests.worker_settings",
             "TEST_DATABASE_URL": postgres_test_database_url(),
             "CELERY_BROKER_URL": broker_url,
             "TEST_CELERY_BROKER_URL": broker_url,
-            "SPELEODB_TEST_BROKER_PREFIX": f"worker-start-{uuid.uuid4()}:",
+            "SPELEODB_TEST_BROKER_PREFIX": f"speleodb-test:{uuid.uuid4()}:",
             "PYTHONUNBUFFERED": "1",
         }
     )
@@ -240,7 +236,7 @@ def running_script_worker(
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=5)
             previous_app.set_current()
-            # Delete only this test's unique namespace on the dedicated broker.
+            # Delete only this test's unique namespace on the shared broker.
             with Redis.from_url(broker_url) as broker:
                 for key in broker.scan_iter(match=f"{key_prefix}*"):
                     broker.delete(key)
@@ -359,7 +355,7 @@ def test_test_settings_override_the_inherited_development_broker() -> None:
         {
             "DJANGO_SETTINGS_MODULE": "config.settings.test",
             "CELERY_BROKER_URL": "redis://localhost:6379/1",
-            "TEST_CELERY_BROKER_URL": "redis://localhost:6381/0",
+            "TEST_CELERY_BROKER_URL": "redis://localhost:6379/2",
         }
     )
     result: subprocess.CompletedProcess[str] = subprocess.run(

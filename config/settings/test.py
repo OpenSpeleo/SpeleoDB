@@ -159,11 +159,11 @@ INSTALLED_APPS += ["django_extensions"]
 # Your stuff...
 # ------------------------------------------------------------------------------
 
-# The integration fixtures select this dedicated service for their own workers.
+# The integration fixtures select DB2 on the shared Redis for their own workers.
 # Ordinary tests keep an in-process transport so their messages cannot leak into
 # a later live-worker test or reach development workers.
 TEST_CELERY_BROKER_URL: str = env.str(
-    "TEST_CELERY_BROKER_URL", default="redis://localhost:6381/0"
+    "TEST_CELERY_BROKER_URL", default="redis://localhost:6379/2"
 )
 CELERY_BROKER_URL = "memory://"
 # Celery reads this environment key before its app configuration. Override the

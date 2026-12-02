@@ -1,24 +1,23 @@
-"""Safety boundary for subprocess tests using the dedicated Redis broker."""
+"""Safety boundary for subprocess tests sharing the local Redis service."""
 
 from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-from django.conf import settings
-
-TEST_BROKER_PORT: int = 6381
 REDIS_PORT: int = 6379
 
 
-def isolated_test_broker_url() -> str:
-    broker_url: str = settings.TEST_CELERY_BROKER_URL
+def isolated_test_broker_url(broker_url: str) -> str:
     broker = urlsplit(broker_url)
     allowed: bool = (
-        broker.hostname in {"localhost", "127.0.0.1", "redis"}
-        and broker.port == TEST_BROKER_PORT
-    ) or (broker.hostname == "celery-test-redis" and broker.port == REDIS_PORT)
-    assert broker.scheme == "redis"
+        broker.scheme == "redis"
+        and broker.hostname in {"localhost", "127.0.0.1", "redis"}
+        and broker.port == REDIS_PORT
+        and broker.path == "/2"
+        and not broker.query
+        and not broker.fragment
+    )
     assert allowed, (
-        "Use the dedicated celery-test-redis service; development brokers are refused."
+        "Use local Redis DB2 for tests; cache DB0 and development DB1 are refused."
     )
     return broker_url

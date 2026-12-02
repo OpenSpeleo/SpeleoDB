@@ -154,14 +154,13 @@ exit 0
         }
     });
 
-    it('runs the locked toolchain under the declared Bun runtime', () => {
+    it('runs the locked toolchain under the declared Bun release series', () => {
         const bunVersion = read('.bun-version').trim();
+        const runtimeVersion = execFileSync('bun', ['--version'], { encoding: 'utf8' }).trim();
 
-        expect(bunVersion).toMatch(/^\d+\.\d+\.\d+$/);
-        expect(packageJson.packageManager).toBe(`bun@${bunVersion}`);
-        expect(execFileSync('bun', ['--version'], { encoding: 'utf8' }).trim()).toBe(bunVersion);
-        expect(packageJson.engines.bun).toBe(bunVersion);
-        expect(process.versions.bun).toBe(bunVersion);
+        expect(bunVersion).toMatch(/^\d+\.\d+$/);
+        expect(runtimeVersion.split('.').slice(0, 2).join('.')).toBe(bunVersion);
+        expect(process.versions.bun).toBe(runtimeVersion);
         expect((Bun.TOML.parse(read('bunfig.toml')) as {run: {bun: boolean}}).run.bun).toBe(true);
     });
 
@@ -175,10 +174,11 @@ exit 0
             expect(step.with['bun-version']).toBeUndefined();
         }
         const dockerfile = read('compose/Dockerfile');
-        expect(dockerfile).toContain('COPY .bun-version /tmp/.bun-version');
-        expect(dockerfile).toContain('< /tmp/.bun-version');
-        expect(dockerfile).toContain('bun-v${BUN_VERSION}');
-        expect(dockerfile).toContain('test "$(bun --version)" = "${BUN_VERSION}"');
+        const bunVersion = read('.bun-version').trim();
+        for (const binary of ['bun', 'bunx']) {
+            expect(dockerfile).toContain(`COPY --from=oven/bun:${bunVersion}-slim /usr/local/bin/${binary} /usr/local/bin/${binary}`);
+        }
+        expect(dockerfile).toContain('RUN bun --version && bunx --version');
         const recipe = JSON.parse(read('railpack.json')) as RailpackRecipe;
         expect(recipe.packages.bun).toBeUndefined();
         const commands = recipe.steps.build.commands.map(command => command.cmd);

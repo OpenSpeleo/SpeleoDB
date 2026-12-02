@@ -184,11 +184,11 @@ Selecting only `django-webserver` does not start the worker and scheduler. The
 devcontainer uses the same service graph and exposes Django port 8000. Task
 history is available through the application's authenticated Django admin.
 
-| Service             | Reachable from host     | Persistent storage                                           |
-| ------------------- | ----------------------- | ------------------------------------------------------------ |
-| Existing PostgreSQL | `localhost:5432`        | Existing data/backups volumes, including Django task results |
-| Shared Redis        | `localhost:6379`        | `speleodb_local_redis_data`; cache DB0, Celery DB1           |
-| Django              | `http://localhost:8000` | Application records and task history in PostgreSQL           |
+| Service             | Reachable from host     | Persistent storage                                                   |
+| ------------------- | ----------------------- | -------------------------------------------------------------------- |
+| Existing PostgreSQL | `localhost:5432`        | Existing data/backups volumes, including Django task results         |
+| Shared Redis        | `localhost:6379`        | `speleodb_local_redis_data`; cache DB0, Celery DB1, worker tests DB2 |
+| Django              | `http://localhost:8000` | Application records and task history in PostgreSQL                   |
 
 Shared Redis uses a persistent volume, AOF persistence, and `noeviction` so
 cache pressure cannot evict queued tasks. The databases share process memory and
@@ -300,22 +300,43 @@ docker exec -w /app speleodb-monorepo-django bun run lint:frontend
 For a production asset build, stop the local webserver and its watcher first,
 then run `docker exec -w /app speleodb-monorepo-django bun run build`.
 
-Real-worker integrations run by default in `make test-py`. The normal Compose
-service graph includes the dedicated ephemeral `celery-test-redis` broker and
-waits for its health during setup. A focused invocation needs no enable flag:
+Real-worker integrations run by default in `make test-py`. They share the main
+`redis` service; setup waits for its health. A focused invocation needs no
+enable flag:
 
 ```bash
 docker exec -w /app speleodb-monorepo-django pytest speleodb/background_jobs/tests/test_live_worker.py -q
 ```
 
-`TEST_CELERY_BROKER_URL` configures the service address, not whether tests run.
-Standalone host-networked execution defaults to `redis://localhost:6381/0`;
-monorepo Compose uses `redis://celery-test-redis:6379/0`. Ordinary tests use
-in-memory transport. Real-worker children use `config.settings.test_celery` to
-select the dedicated broker. Never point these tests at the development broker:
-Redis Pub/Sub spans logical databases, so another database number is
-insufficient isolation. A separate ephemeral server on `redis:6381` is also
-accepted.
+`TEST_CELERY_BROKER_URL` configures the address, not whether tests run.
+Standalone host networking defaults to `redis://localhost:6379/2`; monorepo
+Compose uses `redis://redis:6379/2`. The safety helper requires local Redis DB2
+and refuses cache DB0 and development broker DB1. Ordinary tests keep in-memory
+transport.
+
+Each real-worker fixture creates a unique `speleodb-test:<uuid>:` namespace and
+passes it as `SPELEODB_TEST_BROKER_PREFIX` to its worker and Beat subprocesses.
+Publishers use the same namespace. `config.settings.test_celery` requires it and
+sets Kombu's `broker_transport_options.global_keyprefix`, which prefixes queue,
+binding and unacknowledged-message keys **and Pub/Sub channels**, including
+remote control and events. Redis Pub/Sub itself spans logical databases; DB2
+alone is not the isolation mechanism. Namespace coverage exercises real task
+queues and fanout delivery on the same Redis database. Scheduler-only shutdown
+coverage publishes to a unique queue/exchange per test, consumes that queue
+directly, and deletes only its queue and binding; it starts no worker or Pub/Sub
+consumer.
+
+After stopping its worker, each fixture deletes only keys matching its unique
+namespace. Never use `FLUSHDB`, `FLUSHALL`, or an unscoped purge. A terminated
+test process may leave namespaced keys behind; fresh fixtures use fresh
+namespaces, so they cannot consume stale tasks. Sharing the existing Redis
+avoids another server/container, while tests share its memory and persistence
+costs. No production broker or scheduler settings change.
+
+After updating an existing checkout, recreate the application containers to load
+the new broker environment, and use the normal Compose files with
+`up -d --remove-orphans` to remove the obsolete test Redis container. Do not
+delete the shared Redis volume.
 
 The complete backend suite uses PostgreSQL. Test settings honor the test
 environment's `DATABASE_URL` independently of the container's development

@@ -6,8 +6,6 @@ export interface DependencyGroups {
 }
 export interface PackageManifest extends DependencyGroups {
     name: string;
-    packageManager: string;
-    engines: { bun: string };
     trustedDependencies: string[];
     scripts?: Record<string, string>;
     overrides?: Record<string, string>;

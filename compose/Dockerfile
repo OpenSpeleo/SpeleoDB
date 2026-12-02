@@ -39,17 +39,11 @@ RUN apt-get update && apt-get install --no-install-recommends -y \
     && apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
     && rm -rf /var/lib/apt/lists/*
 
-# Install the Bun runtime and package manager declared by the repository.
-ENV BUN_INSTALL=/opt/bun
+# Install the Bun runtime and package manager from the minor-series image.
 ENV BUN_INSTALL_CACHE_DIR=/home/dev-user/.cache/bun
-ENV PATH="/opt/bun/bin:${PATH}"
-COPY .bun-version /tmp/.bun-version
-RUN BUN_VERSION="$(tr -d '[:space:]' < /tmp/.bun-version)" \
-    && test -n "${BUN_VERSION}" \
-    && curl -fsSL https://bun.com/install -o /tmp/install-bun.sh \
-    && bash /tmp/install-bun.sh "bun-v${BUN_VERSION}" \
-    && test "$(bun --version)" = "${BUN_VERSION}" \
-    && rm /tmp/install-bun.sh /tmp/.bun-version
+COPY --from=oven/bun:1.4-slim /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=oven/bun:1.4-slim /usr/local/bin/bunx /usr/local/bin/bunx
+RUN bun --version && bunx --version
 
 # Install uv.
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv

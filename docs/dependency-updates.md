@@ -13,11 +13,11 @@ resolvers decide which combined graph is actually valid.
 Python direct requirements and extras are owned by `pyproject.toml`, with the
 complete cross-extra graph in `uv.lock`. JavaScript tooling is one root
 workspace owned by `package.json` and the JSONC text lockfile `bun.lock`.
-`.bun-version` owns the exact runtime and package-manager release, mirrored by
-the manifest's `packageManager` and `engines.bun` values. Local containers,
-GitHub Actions, and Railpack read that file. GitHub Actions own other CI tool
-bootstrap versions, and `compose/Dockerfile` owns the local Python image. Cargo
-workflows do not apply unless their manifests exist in the tree.
+`.bun-version` selects the runtime series for GitHub Actions and Railpack. Local
+containers copy Bun from the matching minor-series slim image in
+`compose/Dockerfile`, without requiring a patch number. GitHub Actions own other
+CI tool bootstrap versions, and `compose/Dockerfile` owns the local Python
+image. Cargo workflows do not apply unless their manifests exist in the tree.
 
 Fetch the authoritative list of open Dependabot PRs targeting `dev`, merge all
 of their heads locally, and then consolidate overlaps in the manifests. Inspect
@@ -52,13 +52,12 @@ clones do not include this convenience helper; use
 `bun install --lockfile-only --ignore-scripts` there. Existing standalone CI and
 install commands remain independent of the helper.
 
-The helper requires the exact `.bun-version` runtime, copies only resolver
-inputs into an external temporary directory, and atomically publishes only
-`bun.lock` after success. It rejects temporary directories under another
-package, unsupported local/workspace dependencies and patches, unknown flags,
-and inputs edited during resolution. An upgrade starts without the previous lock
-and bypasses cached registry metadata so transitive versions are refreshed too.
-Resolver failure leaves the original lock untouched.
+The helper copies only resolver inputs into an external temporary directory and
+atomically publishes only `bun.lock` after success. It rejects temporary
+directories under another package, unsupported local/workspace dependencies and
+patches, unknown flags, and inputs edited during resolution. An upgrade starts
+without the previous lock and bypasses cached registry metadata so transitive
+versions are refreshed too. Resolver failure leaves the original lock untouched.
 
 It does not install `node_modules`, run lifecycle scripts, or refresh the
 monorepo integration locks. Registry and Git resolution can still access the
@@ -166,16 +165,15 @@ standalone and integration manifests and regenerate both locks.
 
 ## Compatibility and performance
 
-The Bun `packageManager` and `engines.bun` mirrors must match `.bun-version`.
-Every build environment reads that file rather than carrying a second version.
-Bun owns installation and execution of Vite, Vitest, Playwright, and tool
-subprocesses. Keep `[run] bun = true` in `bunfig.toml` and use `bunx --bun` for
-executables launched outside package scripts. Major updates to test
-environments, compilers, framework packages, serializers, database clients, or
-geospatial/media bindings require the same relevant-suite evidence as a source
-change. Dependency updates must not add runtime queries, frontend work, or new
-services; any performance change should come only from the selected upstream
-implementations.
+Bun version selectors and the container's minor-series image tag must select the
+same release series; no patch number is required. Bun owns installation and
+execution of Vite, Vitest, Playwright, and tool subprocesses. Keep
+`[run] bun = true` in `bunfig.toml` and use `bunx --bun` for executables
+launched outside package scripts. Major updates to test environments, compilers,
+framework packages, serializers, database clients, or geospatial/media bindings
+require the same relevant-suite evidence as a source change. Dependency updates
+must not add runtime queries, frontend work, or new services; any performance
+change should come only from the selected upstream implementations.
 
 The DRF typing contract accurately models parsed request data as either a JSON
 object or array. Object-only handlers narrow that shape through
