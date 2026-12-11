@@ -66,19 +66,13 @@ test('historical revision scrubbing retains the map and settings through selecti
     await page.mouse.up();
     await expect(newer).toHaveAttribute('aria-current', 'page');
     await expect(page).toHaveURL(new RegExp(`${(await newer.getAttribute('href'))!}$`));
-    await expectRenderedFeatures(page, `${layer}-history`, true);
     await waitForViewerIdle(page);
     expect(await originalCanvas.evaluate(element => element.isConnected)).toBe(true);
     expect(await page.evaluate(original => original === window, originalWindow)).toBe(true);
-    // The surveys are geographically separated: a successful replacement must
-    // refocus the same canvas so the newly selected survey is visible.
-    const bounds = await canvas.boundingBox();
-    expect(bounds).not.toBeNull();
-    const projected = await page.evaluate(() => window.__viewerEvidence.map.project([-85.9975, 21.0025]));
-    expect(projected.x).toBeGreaterThan(0);
-    expect(projected.x).toBeLessThan(bounds!.width);
-    expect(projected.y).toBeGreaterThan(0);
-    expect(projected.y).toBeLessThan(bounds!.height);
+    // The surveys are geographically separated. Scrubbing replaces the survey
+    // while keeping the view established by the preceding native drag.
+    await expectRenderedFeatures(page, layer, false);
+    expect(await page.evaluate(() => window.__viewerEvidence.map.project([-86.9975, 20.0025]))).toEqual(afterPan);
     await page.locator('#map-settings-button').click();
     await expect(page.getByRole('radio', { name: 'By Depth', exact: true })).toBeChecked();
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
@@ -88,6 +82,7 @@ test('historical revision scrubbing retains the map and settings through selecti
     await expect(page).toHaveURL(new RegExp(`${historicalUrl!}$`));
     await expectRenderedFeatures(page, layer, true);
     await waitForViewerIdle(page);
+    expect(await page.evaluate(() => window.__viewerEvidence.map.project([-86.9975, 20.0025]))).toEqual(afterPan);
     expect(await originalCanvas.evaluate(element => element.isConnected)).toBe(true);
     expect(await page.evaluate(original => original === window, originalWindow)).toBe(true);
     await page.locator('#map-settings-button').click();

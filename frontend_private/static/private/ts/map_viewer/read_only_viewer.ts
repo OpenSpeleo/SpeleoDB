@@ -401,7 +401,9 @@ export async function initReadOnlyViewer(
                         if (hasDisplayedProject) {
                             settleReady(true);
                             hideInitialOverlay();
-                        } else if (mapReady) void loadPublicMapData({ fitCamera: true });
+                        } else if (mapReady) {
+                            void loadPublicMapData({ fitCamera: (selection.options.camera ?? 'fit') === 'fit' });
+                        }
                     }
                     selection.resolve(false);
                 };

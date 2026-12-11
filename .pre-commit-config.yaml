@@ -146,6 +146,11 @@ repos:
             "--fail-on=medium",
             "--forbid-quarantined",
             "--sources=pypa,osv,pypi",
+            # Suppress these advisories until a fixed orjson release exists.
+            "--ignore-while-no-fix=PYSEC-2026-4403",
+            "--ignore-while-no-fix=PYSEC-2026-4404",
+            "--ignore-while-no-fix=PYSEC-2026-4405",
+            "--ignore-while-no-fix=PYSEC-2026-4406",
           ]
 
   # ========================================================================= #

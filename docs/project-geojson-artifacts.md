@@ -167,12 +167,14 @@ shows only the project name. The panel sizes to its content within the map width
 and shares the private project panel's styling, header divider and spacing;
 commit hashes remain in URLs and inert data only. The selected revision is
 highlighted, and choosing another available revision replaces the survey in the
-existing map without reloading the page. The camera refocuses on the selected
-survey while display settings remain in place. Revisions without generated
-artifacts remain visible as unavailable entries. History metadata and artifacts
-are loaded in one joined query, and each available artifact receives its own
-signed download URL after project access is checked. URLs and revision
-identities are inert metadata; switching requires no new REST endpoint.
+existing map without reloading the page. The camera frames the survey on page
+load and follows each revision during playback. Manual selection and Back or
+Forward keep the current view for comparing surveys at the same position and
+zoom. Display settings remain in place. Revisions without generated artifacts
+remain visible as unavailable entries. History metadata and artifacts are loaded
+in one joined query, and each available artifact receives its own signed
+download URL after project access is checked. URLs and revision identities are
+inert metadata; switching requires no new REST endpoint.
 
 The HTML response is private and non-cacheable. Each signed artifact URL has the
 existing one-hour lifetime. The selected revision shares the exact signed URL

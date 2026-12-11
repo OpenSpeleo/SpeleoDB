@@ -26,8 +26,11 @@ data. Style replacement reloads the same selected artifact; no latest-project
 request or private editing tools are initialized. Download failures display an
 error and settle the loading overlay without selecting another revision.
 Revision selection uses the composition's `showProject()` handle to replace the
-survey source and fit the displayed revision's own bounds without recreating the
-map. Each accepted revision replaces its previous bounds; camera targets do not
+survey source in the existing map. The camera frames the initial survey and
+follows each revision during playback. Manual selection and Back or Forward
+preserve the current view so users can compare surveys at the same location and
+zoom. If the initial load fails, the first successful selection establishes the
+view. Each accepted revision replaces its previous bounds; camera targets do not
 accumulate history extents or inherit a previous revision's zoom limit. Direct
 camera easing preserves bearing and pitch, uses the current overlay padding, and
 allows both zooming out for larger surveys and back in for smaller ones. Display
@@ -96,12 +99,13 @@ and
 [raster fade property](https://maplibre.org/maplibre-style-spec/layers/#raster-fade-duration).
 
 The composition regression tests load historical geometry through real HTTP
-fixtures, retain it across style changes, and cover failed downloads without a
-fallback to current data. Existing public/private composition tests protect the
-shared renderer extraction and public geographic bounds. Public initial loading
-still frames successfully loaded surveys or the geographic boundary when another
-artifact fails; a failed historical selection retains its previous camera
-instead.
+fixtures, verify initial framing and playback camera movement alongside manual
+viewport preservation, retain the survey across style changes, and cover failed
+downloads without a fallback to current data. Existing public/private
+composition tests protect the shared renderer extraction and public geographic
+bounds. Public initial loading still frames successfully loaded surveys or the
+geographic boundary when another artifact fails; a failed historical selection
+retains its previous camera instead.
 
 All entry points share core modules located in
 `frontend_private/static/private/ts/map_viewer/`. The public viewer imports them

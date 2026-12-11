@@ -532,6 +532,34 @@ valid.
 
 ## Testing Requirements
 
+### Run tests only for behavior the change can break
+
+Before running tests, inspect the actual diff and identify the behavior and
+subsystems it can affect, including shared dependencies and integration
+contracts. Start with the narrowest test target that exercises that behavior.
+Broaden coverage only when a specific affected contract warrants it.
+
+- Frontend-only behavior changes use frontend tests. Run Python or Django tests
+  only when the diff can break a backend contract, such as Django template
+  rendering, permissions, or API responses. For example, a TypeScript-only map
+  camera change does not warrant `pytest`, `make test-py`, or the aggregate
+  `make test` target.
+- Documentation and hook configuration changes use the relevant lint,
+  configuration, or hook checks. They do not automatically warrant application
+  tests.
+- In review and commit workflows, a skill's generic instruction to run a "full
+  test execution" means the affected test targets. It does not authorize
+  unrelated suites. Run a named suite regardless of the diff only when the user
+  explicitly requests that suite.
+
+### Always run prek
+
+Run `prek run -a` before finishing any repository change, including
+documentation-only and configuration-only edits. Include any new untracked files
+in the hook checks without staging them. Fix hook failures and rerun the checks.
+The owner's stop/resume directives take precedence. This requirement does not
+expand application test scope.
+
 ### Test-driven development
 
 For bug fixes and behavior changes, follow test-driven development:
@@ -557,14 +585,19 @@ already-running application container**. Do not run tests on the host or start
 another stack for verification. The current local container is
 `speleodb-monorepo-django`, with the repository mounted at `/app`.
 
-For frontend (public or private) changes, validate tests:
+When a change can affect frontend behavior, choose relevant Vitest targets:
 
-- `docker exec -w /app speleodb-monorepo-django bun run test:frontend`
+- Focused suite:
+  `docker exec -w /app speleodb-monorepo-django bun run test:frontend <targets>`
+- Full frontend suite, when the impact warrants it or the user explicitly asks:
+  `docker exec -w /app speleodb-monorepo-django bun run test:frontend`
 
-Backend/API changes should also run relevant `pytest` targets:
+When the change can affect backend or API behavior, choose relevant `pytest`
+targets:
 
-- Full suite: `docker exec -w /app speleodb-monorepo-django make test-py`
 - Focused suite: `docker exec -w /app speleodb-monorepo-django pytest <targets>`
+- Full backend suite, when the impact warrants it or the user explicitly asks:
+  `docker exec -w /app speleodb-monorepo-django make test-py`
 
 ### Targeted backend coverage
 
@@ -581,14 +614,13 @@ low-value test with another test of the same implementation detail. Keep
 regression coverage for permissions, real persistence and storage, Git history,
 failed replacement preservation, task outcomes and exception serialization.
 
-- The complete backend suite uses PostgreSQL, as explicitly authorized by the
-  user, because retained integration contracts use advisory locks, immediate
-  constraints, and independent worker connections. Honor the test environment's
-  `DATABASE_URL` and explicit `TEST_DATABASE_URL` override; never silently
-  inherit the development connection or change the selected database engine.
-  Pytest owns an isolated `test_` database created from `template0`; do not run
-  tests against the development database. This does not authorize new
-  race-condition tests.
+- The backend suite uses PostgreSQL because retained integration contracts use
+  advisory locks, immediate constraints, and independent worker connections.
+  Honor the test environment's `DATABASE_URL` and explicit `TEST_DATABASE_URL`
+  override; never silently inherit the development connection or change the
+  selected database engine. Pytest owns an isolated `test_` database created
+  from `template0`; do not run tests against the development database. This does
+  not authorize new race-condition tests.
 - `make test-py` is the complete default backend suite; `make test` also runs
   frontend tests. Tests against `OpenAPI.yaml` are limited to the
   `export_api_schema --check` SHA-256 comparison with a fresh temporary export.

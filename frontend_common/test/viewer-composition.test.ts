@@ -764,6 +764,37 @@ it('keeps the latest historical selection through a style change and ignores a d
     expect(Config.projects[0]?.geojson_url).toBe(`${server.origin}/latest.geojson`);
 });
 
+it('restores the displayed survey without reframing after canceling a manual selection during a basemap reload', async () => {
+    let releaseNext!: (reply: ApiTestReply) => void;
+    const nextResponse = new Promise<ApiTestReply>(resolve => { releaseNext = resolve; });
+    server.handle(request => {
+        requests.push(request.path);
+        return request.path === '/next.geojson' ? nextResponse : { json: survey };
+    });
+    const viewer = await initReadOnlyViewer({}, async () => ({ view_name: 'History', projects: [project] }), { showProjectPanel: false });
+    await map.fire('style.load');
+    await map.fire('load');
+    expect(map.fits).toHaveLength(1);
+
+    const controller = new AbortController();
+    const selection = viewer.showProject({ ...project, geojson_file: `${server.origin}/next.geojson` }, {
+        signal: controller.signal, camera: 'preserve',
+    });
+    try {
+        await vi.waitFor(() => expect(requests).toContain('/next.geojson'));
+        map.setStyle();
+        await map.fire('style.load');
+        const reloading = sourceChanged(true);
+        controller.abort();
+        expect(await selection).toBe(false);
+        await reloading;
+        await vi.waitFor(() => expect(displayedSurveyData()).toMatchObject(survey));
+        expect(map.fits).toHaveLength(1);
+    } finally {
+        releaseNext({ json: emptyGeoJSON });
+    }
+});
+
 it('accepts a historical selection before the initial map load', async () => {
     responses.set('/early.geojson', { json: survey });
     const viewer = await initReadOnlyViewer({}, async () => ({ view_name: 'History', projects: [project] }), { showProjectPanel: false });
@@ -803,7 +834,7 @@ it('keeps disabled cave entrances hidden in every rendered historical replacemen
     expect(map.renderedLayers.flat().filter(id => id.startsWith('project-points-'))).toEqual([]);
 });
 
-it('selects revisions after a cached page return and restores an uppercase initial SHA through Back', async () => {
+it('preserves the historical camera through selection and Back after a cached page return, and refocuses during playback', async () => {
     const nextSurvey = { ...survey, features: [{ ...survey.features[0], geometry: { type: 'LineString', coordinates: [[4, 5], [6, 7]] } }] };
     responses.set('/survey.geojson', { json: survey });
     responses.set('/next.geojson', { json: nextSurvey });
@@ -834,13 +865,16 @@ it('selects revisions after a cached page return and restores an uppercase initi
     first.scrollIntoView = () => {};
     next.scrollIntoView = () => {};
     list.append(first, next);
-    document.getElementById('map-viewer-shell')!.append(list);
+    const play = document.createElement('button');
+    play.id = 'revision-play';
+    document.getElementById('map-viewer-shell')!.append(list, play);
     history.replaceState(null, '', `${server.origin}/revision/${'A'.repeat(40)}/`);
     const context = revisionContext(project.geojson_file);
     context.revisions = [{ ...context.selectedRevision, commitSha: next.dataset.commitSha, url: next.href, geojsonUrl: next.dataset.geojsonUrl, message: 'Next survey' }, context.selectedRevision];
     await initProjectRevisionMap(context);
     await map.fire('style.load');
     await map.fire('load');
+    expect(map.fits).toHaveLength(1);
     const originalMap = map;
     await Layers.setColorMode('shot');
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
@@ -855,18 +889,22 @@ it('selects revisions after a cached page return and restores an uppercase initi
     expect(State.map).toBe(originalMap);
     expect(State.displayPreferences.colorMode).toBe('shot');
     expect(location.pathname).toBe('/revision/next/');
-    // Metadata publishes on the accepted frame; camera movement follows the
-    // asynchronous display update, so observe that separate completion.
-    await vi.waitFor(() => expect(map.fits).toHaveLength(2));
-    expect(map.fits[1]!.bounds).toMatchObject({ points: [[4, 5], [6, 7]] });
+    expect(map.fits).toHaveLength(1);
     history.back();
     await vi.waitFor(() => expect(first.getAttribute('aria-current')).toBe('page'));
     expect(displayedSurveyData()).toMatchObject(survey);
     expect(State.map).toBe(originalMap);
     expect(State.displayPreferences.colorMode).toBe('shot');
     expect(location.pathname).toBe(`/revision/${'A'.repeat(40)}/`);
-    await vi.waitFor(() => expect(map.fits).toHaveLength(3));
-    expect(map.fits[2]!.bounds).toEqual(map.fits[0]!.bounds);
+    expect(map.fits).toHaveLength(1);
+
+    play.click();
+    await vi.waitFor(() => expect(next.getAttribute('aria-current')).toBe('page'));
+    expect(displayedSurveyData()).toMatchObject(nextSurvey);
+    // Metadata publishes on the accepted frame; camera movement follows the
+    // asynchronous display update, so observe that separate completion.
+    await vi.waitFor(() => expect(map.fits).toHaveLength(2));
+    expect(map.fits[1]!.bounds).toMatchObject({ points: [[4, 5], [6, 7]] });
 });
 
 

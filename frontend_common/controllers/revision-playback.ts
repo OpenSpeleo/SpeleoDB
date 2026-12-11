@@ -294,8 +294,9 @@ export function initRevisionPlayback(context: ProjectRevisionMapContext, viewer:
         try {
             const success = await viewer.showProject({ ...context.project, geojson_file: revision.geojsonUrl }, {
                 signal: selection.controller.signal,
-                camera: 'follow',
-                ...(kind === 'playback' ? { cameraDurationMs: DEFAULTS.HISTORY.DWELL_MS / speed } : {}),
+                ...(kind === 'playback'
+                    ? { camera: 'follow', cameraDurationMs: DEFAULTS.HISTORY.DWELL_MS / speed }
+                    : { camera: displayed ? 'preserve' : 'fit' }),
                 onDisplayed: () => commit(selection),
             });
             if (pending !== selection || disposed) return;

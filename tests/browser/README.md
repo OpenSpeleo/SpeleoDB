@@ -28,7 +28,7 @@ scheduling, renderer configuration and asset contracts belong in Vitest.
 | `viewer-responsiveness.spec.ts`     | Pending GPS work ignores the final toggle intent; GIS geometry visibility changes disturb other geometry types or surveys.                                                               |
 | `exploration-lead-headings.spec.ts` | Tabs lose keyboard focus or select the wrong heading; gestures lose pointer ownership (native touch in Chromium); saved completion and display gates prevent revealing/reopening a lead. |
 | `resource-edit.spec.ts`             | Rejected note/file editing loses input or the native file selection.                                                                                                                     |
-| `historical-revisions.spec.ts`      | Revision selection or Back reloads the page, replaces the map, loses settings, or fails to refocus the selected survey.                                                                  |
+| `historical-revisions.spec.ts`      | Revision scrubbing or Back resets the user's view, replaces the map, reloads the page, or loses settings.                                                                                |
 | `gis-view-bound.spec.ts`            | A public boundary disappears when changing sources, or a rejected bound selection loses its draft.                                                                                       |
 
 The suite runs in Chromium and WebKit, serially with one worker and zero
@@ -86,8 +86,8 @@ prepared. The historical-map workflow adds a canonical READ_ONLY project and two
 database-only artifact identities. Playwright supplies small survey payloads for
 their exact signed download paths because browser CI deliberately has no storage
 service. Actual signing/readback behavior remains in backend pytest; this
-browser case checks native selection, retained canvas/settings, camera refocus,
-and Back. No browser-only Git transport is installed.
+browser case checks native selection, retained canvas and settings, camera
+preservation, and Back. No browser-only Git transport is installed.
 
 Use `VIEWER_BROWSER_GREP` with the wrapper for focused checks. Direct browser
 runs default to `http://127.0.0.1:8000`; `VIEWER_BROWSER_BASE_URL`,
