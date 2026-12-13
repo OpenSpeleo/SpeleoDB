@@ -132,7 +132,7 @@ local = [
     # Typing
     # ------------------------------------------------------------------------------
     "djangorestframework-stubs[compatible-mypy]==3.18.2", # https://github.com/typeddjango/djangorestframework-stubs
-    "django-stubs[compatible-mypy]==6.1.2",               # https://github.com/typeddjango/django-stubs
+    "django-stubs[compatible-mypy]==6.1.3",               # https://github.com/typeddjango/django-stubs
     "celery-types==0.26.0",                               # https://github.com/sbdchd/celery-types
     "types-factory-boy==0.4.1",                           # https://github.com/youtux/types-factory-boy
     "types-pytz==2026.6.0.20261122",                      # https://github.com/python/typeshed
