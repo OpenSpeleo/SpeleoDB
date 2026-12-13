@@ -39,7 +39,7 @@
     "@typescript/native": "npm:typescript@7.0.2",
     "cross-env": "^10.1.0",
     "eslint": "^10.16.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "jsdom": "31.0.1",
     "railway": "3.19.1",
     "rimraf": "^6.1.4",
