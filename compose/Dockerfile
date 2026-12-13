@@ -1,4 +1,4 @@
-FROM python:3.14.10-trixie
+FROM python:3.14.11-trixie
 
 ARG BUILD_ENVIRONMENT=local
 ARG APP_HOME=/app
