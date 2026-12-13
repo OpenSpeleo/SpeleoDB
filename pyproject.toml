@@ -78,7 +78,7 @@ dependencies = [
     # Django
     # ------------------------------------------------------------------------------
     "granian==2.8.9",                    # https://github.com/emmett-framework/granian
-    "django==6.1.3",                     # https://www.djangoproject.com/
+    "django==6.1.4",                     # https://www.djangoproject.com/
     "django-allauth[idp-oidc]==65.23.0", # https://github.com/pennersr/django-allauth
     "django-countries==9.1.0",           # https://github.com/SmileyChris/django-countries/
     "django-dynamic-raw-id==4.4",        # https://github.com/lincolnloop/django-dynamic-raw-id
