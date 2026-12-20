@@ -33,7 +33,7 @@
     "@types/geojson": "7946.0.16",
     "@types/jquery": "4.0.1",
     "@types/jsdom": "30.0.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/prismjs": "1.26.6",
     "@types/sortablejs": "1.15.9",
     "@typescript/native": "npm:typescript@7.0.2",
