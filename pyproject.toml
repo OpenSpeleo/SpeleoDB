@@ -38,7 +38,7 @@ dependencies = [
     # ------------------------------------------------------------------------------
     "django-redis==7.0.0", # https://github.com/jazzband/django-redis
     "hiredis==3.5.0",      # https://github.com/redis/hiredis-py
-    "redis==8.2.0",        # https://github.com/redis/redis-py
+    "redis==8.2.1",        # https://github.com/redis/redis-py
 
     # Data Processing & Writing
     # ------------------------------------------------------------------------------
